@@ -1,0 +1,23 @@
+[package]
+name                  = "better-duck-bundled-icu"
+version.workspace     = true
+edition.workspace     = true
+license.workspace     = true
+description           = "Bundled DuckDB ICU extension C++ source archive for better-duck-sys"
+repository.workspace  = true
+homepage.workspace    = true
+keywords.workspace    = true
+categories.workspace  = true
+readme                = "README.md"
+# Split out of `better-duck-bundled` because ICU alone is ~45% of the bundled
+# DuckDB sources; only builds that enable `better-duck-sys/icu` download it.
+include = [
+    "src/**/*.rs",
+    "archive/duckdb-icu.tar.gz",
+    "README.md",
+]
+
+[lints]
+workspace = true
+
+[dependencies]

@@ -2,8 +2,8 @@ name: Cache DuckDB C build
 description: >-
   Restore/save the compiled better-duck-sys DuckDB static library so the
   expensive C++ compile is skipped when the vendored sources and toolchain are
-  unchanged. Invalidates when crates/better-duck-sys/vendor/duckdb.tar.gz or
-  build.rs changes, or the rustc version changes.
+  unchanged. Invalidates when the bundled source archives
+  (crates/better-duck-bundled*/archive/*.tar.gz) or build.rs change, or the rustc version changes.
 inputs:
   key-suffix:
     description: >-
@@ -37,5 +37,5 @@ runs:
         path: |
           target/**/build/better-duck-sys-*
           target/**/.fingerprint/better-duck-sys-*
-        key: duckdb-cc-${{ runner.os }}-${{ inputs.target }}-${{ inputs.key-suffix }}-${{ steps.rustc.outputs.v }}-${{ hashFiles('crates/better-duck-sys/vendor/duckdb.tar.gz', 'crates/better-duck-sys/build.rs') }}
+        key: duckdb-cc-${{ runner.os }}-${{ inputs.target }}-${{ inputs.key-suffix }}-${{ steps.rustc.outputs.v }}-${{ hashFiles('crates/better-duck-bundled/archive/duckdb.tar.gz', 'crates/better-duck-bundled-icu/archive/duckdb-icu.tar.gz', 'crates/better-duck-sys/build.rs') }}
 

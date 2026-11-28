@@ -2,8 +2,9 @@
 //! Vendored DuckDB C API bindings for the `better-duck` workspace.
 //!
 //! This crate replaces the external `libduckdb-sys` dependency: DuckDB's C++
-//! source is vendored directly in this crate (`vendor/duckdb.tar.gz`,
-//! compiled from source by `build.rs` on every build — there is no toggle for
+//! source is vendored in the `better-duck-bundled` / `better-duck-bundled-icu`
+//! companion crates (split out to stay under crates.io's package size limit)
+//! and compiled from source by this crate's `build.rs` on every build — there is no toggle for
 //! this, unlike upstream's `bundled` feature, since this crate exists
 //! specifically to own that source), and the FFI `bindings`
 //! are pregenerated and checked in rather than produced by

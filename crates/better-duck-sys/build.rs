@@ -1,7 +1,12 @@
-//! Extracts the vendored DuckDB source archive (`vendor/duckdb.tar.gz`) into
-//! `OUT_DIR` and compiles it into a static `duckdb` library, driven by a
-//! `manifest.json` file inside the archive (produced by `xtask upgrade-duckdb`,
-//! see the repo root `xtask` crate).
+//! Extracts the bundled DuckDB source archive into `OUT_DIR` and compiles it
+//! into a static `duckdb` library, driven by a `manifest.json` file inside the
+//! archive (produced by `xtask upgrade-duckdb`, see the repo root `xtask` crate).
+//!
+//! The archive does not live in this crate: it is carried by the
+//! `better-duck-bundled` build-dependency (core, `core_functions`, JSON,
+//! Parquet) and, when the `icu` feature is on, `better-duck-bundled-icu`
+//! (extracted over the core tree). Splitting them keeps each published crate
+//! under crates.io's package size limit.
 //!
 //! No network access, no git submodule, no `bindgen`/LLVM requirement here —
 //! the manifest lists exactly which translation units to compile, and
@@ -17,8 +22,8 @@ use std::{
 use serde::Deserialize;
 
 /// The subset of DuckDB's own manifest that this build needs. Written by
-/// `xtask upgrade-duckdb` alongside the vendored source tree, then packed
-/// into `vendor/duckdb.tar.gz` at its root.
+/// `xtask upgrade-duckdb` alongside the bundled source tree, then packed into
+/// `better-duck-bundled`'s `duckdb.tar.gz` at its root.
 #[derive(Deserialize)]
 struct Manifest {
     /// The DuckDB release tag this archive was vendored from, e.g. `"v1.4.2"`
@@ -30,17 +35,23 @@ struct Manifest {
     json_sources: Vec<String>,
     /// Additional source files to compile only when the `parquet` feature is on.
     parquet_sources: Vec<String>,
-    /// Additional source files to compile only when the `icu` feature is on.
-    /// `#[serde(default)]` so archives vendored before icu support still parse
-    /// (they simply carry no icu sources) — a re-vendor populates this list.
-    #[serde(default)]
-    icu_sources: Vec<String>,
     /// `-I` include directories, relative to the archive root.
     include_dirs: Vec<String>,
 }
 
+/// The manifest of `better-duck-bundled-icu`'s archive (`manifest-icu.json`):
+/// the ICU translation units and include directories, merged into the core
+/// manifest's when the `icu` feature is on.
+#[cfg(feature = "icu")]
+#[derive(Deserialize)]
+struct IcuManifest {
+    /// Must equal the core manifest's `duckdb_version`.
+    duckdb_version: String,
+    sources: Vec<String>,
+    include_dirs: Vec<String>,
+}
+
 fn main() {
-    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("set by cargo"));
     println!("cargo:rerun-if-changed=build.rs");
 
     // Loadable-extension mode: a `.duckdb_extension` is loaded *into* a running
@@ -49,7 +60,7 @@ fn main() {
     // `DUCKDB_VENDORED_VERSION` still needs a value for `src/lib.rs` to re-export;
     // read it from the archive's manifest without compiling any C++.
     if cfg!(feature = "loadable-extension") {
-        let archive = manifest_dir.join("vendor").join("duckdb.tar.gz");
+        let archive = better_duck_bundled::archive_path();
         println!("cargo:rerun-if-changed={}", archive.display());
         let out_dir = PathBuf::from(env::var("OUT_DIR").expect("set by cargo"));
         let extracted = out_dir.join("duckdb-src");
@@ -63,14 +74,16 @@ fn main() {
     }
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("set by cargo"));
-    let archive = manifest_dir.join("vendor").join("duckdb.tar.gz");
+    let archive = better_duck_bundled::archive_path();
     println!("cargo:rerun-if-changed={}", archive.display());
 
     let extracted = out_dir.join("duckdb-src");
     extract_archive(&archive, &extracted);
 
     let manifest_path = extracted.join("manifest.json");
-    let manifest: Manifest = serde_json::from_str(
+    // `mut` only matters with the `icu` feature (its include dirs are merged in below).
+    #[cfg_attr(not(feature = "icu"), allow(unused_mut))]
+    let mut manifest: Manifest = serde_json::from_str(
         &fs::read_to_string(&manifest_path)
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", manifest_path.display())),
     )
@@ -90,9 +103,6 @@ fn main() {
         build.define("DUCKDB_STATIC_BUILD", None);
     }
 
-    for dir in &manifest.include_dirs {
-        build.include(extracted.join(dir));
-    }
     for src in &manifest.sources {
         build.file(extracted.join(src));
     }
@@ -109,20 +119,37 @@ fn main() {
             build.file(extracted.join(src));
         }
     }
-    if cfg!(feature = "icu") {
+    #[cfg(feature = "icu")]
+    {
         // The generated loader references ICU's init symbols once we define this, so the
-        // sources MUST be present — otherwise the link fails with undefined symbols. An
-        // archive vendored before icu support has none; fail loudly with the fix instead.
-        assert!(
-            !manifest.icu_sources.is_empty(),
-            "the `icu` feature is enabled but the vendored DuckDB archive has no icu sources; \
-             re-vendor with `cargo run -p xtask -- upgrade-duckdb <tag>` (same tag is fine) to \
-             regenerate vendor/duckdb.tar.gz with the icu extension included",
+        // sources MUST be present — extract the ICU archive over the core tree and merge
+        // its manifest in.
+        let icu_archive = better_duck_bundled_icu::archive_path();
+        println!("cargo:rerun-if-changed={}", icu_archive.display());
+        extract_archive(&icu_archive, &extracted);
+        let icu_manifest_path = extracted.join("manifest-icu.json");
+        let icu: IcuManifest = serde_json::from_str(
+            &fs::read_to_string(&icu_manifest_path)
+                .unwrap_or_else(|e| panic!("failed to read {}: {e}", icu_manifest_path.display())),
+        )
+        .unwrap_or_else(|e| panic!("failed to parse {}: {e}", icu_manifest_path.display()));
+        assert_eq!(
+            icu.duckdb_version, manifest.duckdb_version,
+            "better-duck-bundled ({}) and better-duck-bundled-icu ({}) were vendored from              different DuckDB versions; their crate versions must match better-duck-sys's",
+            manifest.duckdb_version, icu.duckdb_version,
         );
         build.define("DUCKDB_EXTENSION_ICU_LINKED", None);
-        for src in &manifest.icu_sources {
+        manifest.include_dirs.extend(icu.include_dirs);
+        for src in &icu.sources {
             build.file(extracted.join(src));
         }
+        for dir in &manifest.include_dirs {
+            build.include(extracted.join(dir));
+        }
+    }
+    #[cfg(not(feature = "icu"))]
+    for dir in &manifest.include_dirs {
+        build.include(extracted.join(dir));
     }
 
     build.compile("duckdb");

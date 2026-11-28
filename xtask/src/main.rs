@@ -86,19 +86,41 @@ enum Command_ {
     GenLoadableWrappers,
 }
 
-/// This crate's own manifest schema, written into the vendored archive for
-/// `better-duck-sys/build.rs` to consume. Deliberately simpler than DuckDB's
-/// own `package_build.py` output — we only need "which files, which include
-/// dirs, plus one optional extra source list per Cargo feature".
+/// This crate's own manifest schema, written into `better-duck-bundled`'s
+/// archive (as `manifest.json`) for `better-duck-sys/build.rs` to consume.
+/// Deliberately simpler than DuckDB's own `package_build.py` output — we only
+/// need "which files, which include dirs, plus one optional extra source list
+/// per Cargo feature".
+///
+/// ICU is *not* here: its sources are ~45% of the bundled tree, so they ship in
+/// the separate `better-duck-bundled-icu` crate with its own [`IcuManifest`].
 #[derive(Serialize, Deserialize)]
 struct Manifest {
     duckdb_version: String,
     sources: Vec<String>,
     json_sources: Vec<String>,
     parquet_sources: Vec<String>,
-    #[serde(default)]
-    icu_sources: Vec<String>,
     include_dirs: Vec<String>,
+}
+
+/// The manifest of `better-duck-bundled-icu`'s archive (`manifest-icu.json`).
+#[derive(Serialize, Deserialize)]
+struct IcuManifest {
+    duckdb_version: String,
+    sources: Vec<String>,
+    include_dirs: Vec<String>,
+}
+
+/// Directory (relative to the archive root) holding the ICU extension's own tree.
+const ICU_TREE_PREFIX: &str = "duckdb/extension/icu/";
+/// DuckDB's unity-build step emits ICU translation units at the archive root,
+/// not under [`ICU_TREE_PREFIX`].
+const ICU_UNITY_PREFIX: &str = "duckdb/ub_extension_icu_";
+
+/// Whether the archive-relative path `rel` (forward slashes) belongs to the
+/// `better-duck-bundled-icu` crate rather than `better-duck-bundled`.
+fn is_icu_path(rel: &str) -> bool {
+    rel.starts_with(ICU_TREE_PREFIX) || rel.starts_with(ICU_UNITY_PREFIX)
 }
 
 fn main() -> Result<()> {
@@ -887,14 +909,31 @@ fn upgrade_duckdb(
     // checkout" and "relative to staging".
     let staging = tempfile_dir("better-duck-xtask-staging")?;
     println!("==> collecting the amalgamated source file list via package_build.py");
-    let manifest = collect_sources(&work, &staging, tag)?;
+    let (manifest, icu_manifest) = collect_sources(&work, &staging, tag)?;
 
-    println!("==> writing manifest.json + packaging vendor/duckdb.tar.gz");
-    let manifest_json = serde_json::to_string_pretty(&manifest)?;
-    fs::write(staging.join("manifest.json"), &manifest_json)?;
-    let vendor_dir = sys_crate.join("vendor");
-    fs::create_dir_all(&vendor_dir)?;
-    package_archive(&staging, &vendor_dir.join("duckdb.tar.gz"))?;
+    println!("==> packaging better-duck-bundled/archive/duckdb.tar.gz (+ manifest.json)");
+    let bundled_archive =
+        root.join("crates").join("better-duck-bundled").join("archive").join("duckdb.tar.gz");
+    let icu_archive = root
+        .join("crates")
+        .join("better-duck-bundled-icu")
+        .join("archive")
+        .join("duckdb-icu.tar.gz");
+    package_archive(
+        &staging,
+        &bundled_archive,
+        |rel| !is_icu_path(rel),
+        &[("manifest.json", serde_json::to_string_pretty(&manifest)?.into_bytes())],
+    )?;
+    println!(
+        "==> packaging better-duck-bundled-icu/archive/duckdb-icu.tar.gz (+ manifest-icu.json)"
+    );
+    package_archive(
+        &staging,
+        &icu_archive,
+        is_icu_path,
+        &[("manifest-icu.json", serde_json::to_string_pretty(&icu_manifest)?.into_bytes())],
+    )?;
 
     if loadable_bindings {
         println!("==> generating loadable-extension bindings (src/bindings_loadable.rs)");
@@ -908,7 +947,7 @@ fn upgrade_duckdb(
     if skip_bindings {
         println!(
             "==> skipping bindgen (--skip-bindings); src/bindings.rs left unchanged. Review the \
-             vendor/duckdb.tar.gz diff, then commit it."
+             better-duck-bundled{{,-icu}}/archive diff, then commit it."
         );
         return Ok(());
     }
@@ -921,7 +960,8 @@ fn upgrade_duckdb(
     generate_bindings(&header, &sys_crate.join("src").join("bindings.rs"))?;
 
     println!(
-        "==> done. Review the diff, then commit crates/better-duck-sys/{{vendor/duckdb.tar.gz,src/bindings.rs}}."
+        "==> done. Review the diff, then commit crates/better-duck-bundled{{,-icu}}/archive and \
+         crates/better-duck-sys/src/bindings.rs."
     );
     // `work` (the clone) is a tempfile::TempDir — deleted automatically when
     // it drops here, on every return path including `?` early-returns above,
@@ -980,7 +1020,7 @@ fn collect_sources(
     duckdb_checkout: &Path,
     staging: &Path,
     tag: &str,
-) -> Result<Manifest> {
+) -> Result<(Manifest, IcuManifest)> {
     fs::create_dir_all(staging)?;
     let helper = duckdb_checkout.join("_better_duck_collect_sources.py");
     fs::write(&helper, COLLECT_SOURCES_PY)?;
@@ -1017,36 +1057,106 @@ fn collect_sources(
         &fs::read_to_string(&output_json).context("reading intermediate sources JSON")?,
     )?;
 
-    Ok(Manifest {
-        duckdb_version: tag.to_owned(),
-        sources: raw.base_cpp_files,
-        json_sources: raw.json_cpp_files,
-        parquet_sources: raw.parquet_cpp_files,
-        icu_sources: raw.icu_cpp_files,
-        include_dirs: raw.base_include_dirs,
-    })
+    Ok(split_manifests(
+        tag,
+        raw.base_cpp_files,
+        raw.json_cpp_files,
+        raw.parquet_cpp_files,
+        raw.icu_cpp_files,
+        raw.base_include_dirs,
+    ))
 }
 
-/// Copies `staging`'s contents into a `tar.gz` at `dest`, sorted, with a
-/// fixed mtime — reproducible archive bytes for a given source tree, so an
-/// unrelated re-run doesn't churn the committed archive.
+/// Partitions DuckDB's unified source and include-dir lists: ICU's own files go
+/// to the ICU manifest, everything else stays with the core manifest.
+///
+/// Sources need partitioning too, not just taking `icu_sources` as given: DuckDB's
+/// unity-build step lists the ICU `ub_extension_icu_*.cpp` files in the *base*
+/// source list, so they must be moved across or the core build would reference
+/// files that now live in the ICU archive.
+fn split_manifests(
+    tag: &str,
+    sources: Vec<String>,
+    json_sources: Vec<String>,
+    parquet_sources: Vec<String>,
+    icu_sources: Vec<String>,
+    include_dirs: Vec<String>,
+) -> (Manifest, IcuManifest) {
+    let (icu_include_dirs, include_dirs): (Vec<_>, Vec<_>) =
+        include_dirs.into_iter().partition(|d| is_icu_path(&format!("{d}/")));
+    let (misfiled_icu_sources, sources): (Vec<_>, Vec<_>) =
+        sources.into_iter().partition(|s| is_icu_path(s));
+    let mut icu_sources = icu_sources;
+    icu_sources.extend(misfiled_icu_sources);
+    icu_sources.sort();
+    icu_sources.dedup();
+    (
+        Manifest {
+            duckdb_version: tag.to_owned(),
+            sources,
+            json_sources,
+            parquet_sources,
+            include_dirs,
+        },
+        IcuManifest {
+            duckdb_version: tag.to_owned(),
+            sources: icu_sources,
+            include_dirs: icu_include_dirs,
+        },
+    )
+}
+
+/// Writes the files under `staging` for which `include(relative_path)` holds,
+/// plus `extra` in-memory entries (the manifest), into a `tar.gz` at `dest`.
+///
+/// Entries are sorted and carry a fixed mtime/mode/owner so the archive bytes
+/// depend only on file *contents* — an unrelated re-run doesn't churn the
+/// committed archive.
 fn package_archive(
     staging: &Path,
     dest: &Path,
+    include: impl Fn(&str) -> bool,
+    extra: &[(&str, Vec<u8>)],
 ) -> Result<()> {
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent)?;
+    }
     let file = fs::File::create(dest)?;
     let encoder = flate2::write::GzEncoder::new(file, flate2::Compression::best());
     let mut builder = tar::Builder::new(encoder);
-    let mut entries: Vec<PathBuf> = walkdir::WalkDir::new(staging)
-        .into_iter()
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().is_file())
-        .map(|e| e.path().to_path_buf())
-        .collect();
-    entries.sort();
-    for path in entries {
-        let rel = path.strip_prefix(staging)?;
-        builder.append_path_with_name(&path, rel)?;
+
+    /// Where an archive entry's bytes come from.
+    enum Content<'a> {
+        File(PathBuf),
+        Bytes(&'a [u8]),
+    }
+    let mut entries: Vec<(String, Content)> = Vec::new();
+    for e in walkdir::WalkDir::new(staging).into_iter().filter_map(|e| e.ok()) {
+        if !e.file_type().is_file() {
+            continue;
+        }
+        let rel = e.path().strip_prefix(staging)?.to_string_lossy().replace('\\', "/");
+        if include(&rel) {
+            entries.push((rel, Content::File(e.path().to_path_buf())));
+        }
+    }
+    for (name, bytes) in extra {
+        entries.push(((*name).to_owned(), Content::Bytes(bytes)));
+    }
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+
+    for (name, content) in entries {
+        let data = match content {
+            Content::File(path) => fs::read(&path)?,
+            Content::Bytes(bytes) => bytes.to_vec(),
+        };
+        let mut header = tar::Header::new_gnu();
+        header.set_size(data.len() as u64);
+        header.set_mode(0o644);
+        header.set_mtime(0);
+        header.set_uid(0);
+        header.set_gid(0);
+        builder.append_data(&mut header, &name, data.as_slice())?;
     }
     builder.into_inner()?.finish()?;
     Ok(())
@@ -1371,6 +1481,90 @@ result = {
 with output_json.open("w") as f:
     json.dump(result, f, indent=2, sort_keys=True)
 "#;
+
+#[cfg(test)]
+mod bundle_split_tests {
+    use super::*;
+
+    #[test]
+    fn icu_paths_cover_the_tree_and_the_root_level_unity_files() {
+        assert!(is_icu_path("duckdb/extension/icu/icu-current.cpp"));
+        assert!(is_icu_path("duckdb/ub_extension_icu_third_party_icu_i18n.cpp"));
+        assert!(!is_icu_path("duckdb/extension/json/json_extension.cpp"));
+        assert!(!is_icu_path("duckdb/ub_src_main.cpp"));
+        assert!(!is_icu_path("duckdb/extension/icu_like_but_not/x.cpp"));
+    }
+
+    #[test]
+    fn manifests_split_include_dirs_between_core_and_icu() {
+        let (core, icu) = split_manifests(
+            "v9.9.9",
+            vec![
+                "duckdb/a.cpp".into(),
+                "duckdb/ub_extension_icu_third_party_icu_common.cpp".into(),
+            ],
+            vec![],
+            vec![],
+            vec!["duckdb/extension/icu/x.cpp".into()],
+            vec![
+                "duckdb/src/include".into(),
+                "duckdb/extension/icu/include".into(),
+                "duckdb/extension/icu/third_party/icu/common".into(),
+            ],
+        );
+        assert_eq!(core.sources, vec!["duckdb/a.cpp"]);
+        assert_eq!(
+            icu.sources,
+            vec![
+                "duckdb/extension/icu/x.cpp",
+                "duckdb/ub_extension_icu_third_party_icu_common.cpp"
+            ]
+        );
+        assert_eq!(core.include_dirs, vec!["duckdb/src/include"]);
+        assert_eq!(
+            icu.include_dirs,
+            vec!["duckdb/extension/icu/include", "duckdb/extension/icu/third_party/icu/common"]
+        );
+        assert_eq!(core.duckdb_version, icu.duckdb_version);
+    }
+
+    #[test]
+    fn archives_partition_files_and_are_byte_reproducible() {
+        let root = std::env::temp_dir().join(format!("bd-split-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let staging = root.join("staging");
+        for rel in
+            ["duckdb/src/a.cpp", "duckdb/extension/icu/b.cpp", "duckdb/ub_extension_icu_c.cpp"]
+        {
+            let p = staging.join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, rel).unwrap();
+        }
+        let names = |archive: &Path| -> Vec<String> {
+            let mut a =
+                tar::Archive::new(flate2::read::GzDecoder::new(fs::File::open(archive).unwrap()));
+            a.entries()
+                .unwrap()
+                .map(|e| e.unwrap().path().unwrap().to_string_lossy().into_owned())
+                .collect()
+        };
+        let core = root.join("out").join("core.tar.gz");
+        let icu = root.join("out").join("icu.tar.gz");
+        let core_extra = [("manifest.json", b"{}".to_vec())];
+        package_archive(&staging, &core, |r| !is_icu_path(r), &core_extra).unwrap();
+        package_archive(&staging, &icu, is_icu_path, &[("manifest-icu.json", b"{}".to_vec())])
+            .unwrap();
+        assert_eq!(names(&core), ["duckdb/src/a.cpp", "manifest.json"]);
+        assert_eq!(
+            names(&icu),
+            ["duckdb/extension/icu/b.cpp", "duckdb/ub_extension_icu_c.cpp", "manifest-icu.json"]
+        );
+        let first = fs::read(&core).unwrap();
+        package_archive(&staging, &core, |r| !is_icu_path(r), &core_extra).unwrap();
+        assert_eq!(first, fs::read(&core).unwrap(), "archive bytes must be reproducible");
+        let _ = fs::remove_dir_all(&root);
+    }
+}
 
 #[cfg(test)]
 mod capability_tests {

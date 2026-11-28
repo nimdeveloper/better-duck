@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### `better-duck-sys`
+
+#### Changed
+
+- **The bundled DuckDB C++ sources moved out of `better-duck-sys` into two new companion crates,
+  `better-duck-bundled` (core, `core_functions`, JSON, Parquet) and `better-duck-bundled-icu` (ICU).**
+  The single `vendor/duckdb.tar.gz` had grown to 10.5 MiB packaged, over crates.io's 10 MiB
+  per-crate limit, so `better-duck-sys` could no longer be published. Each crate is now well under
+  it (`better-duck-sys` is bindings and `build.rs` only). `better-duck-sys` build-depends on them;
+  `better-duck-bundled-icu` is only fetched when the `icu` feature is enabled, so builds that don't
+  use ICU download about 5 MB less. No public API or feature flag changes — they are an
+  implementation detail, not meant to be depended on directly.
+- `xtask upgrade-duckdb` now emits both archives, with reproducible (fixed-mtime) tar entries.
+- The three crates must be published in lockstep, sources first (the publish workflow does this).
+
 ## [0.1.0-beta.8] — 2026-10-11
 
 ### `better-duck-core`

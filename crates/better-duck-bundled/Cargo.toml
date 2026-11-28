@@ -1,0 +1,24 @@
+[package]
+name                  = "better-duck-bundled"
+version.workspace     = true
+edition.workspace     = true
+license.workspace     = true
+description           = "Bundled DuckDB C++ source archive (core, JSON, Parquet) for better-duck-sys"
+repository.workspace  = true
+homepage.workspace    = true
+keywords.workspace    = true
+categories.workspace  = true
+readme                = "README.md"
+# Only the source archive and the (tiny) path-lookup shim. The archive is the
+# whole point of this crate: it exists so `better-duck-sys` can stay under
+# crates.io's per-crate size limit.
+include = [
+    "src/**/*.rs",
+    "archive/duckdb.tar.gz",
+    "README.md",
+]
+
+[lints]
+workspace = true
+
+[dependencies]

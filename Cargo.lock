@@ -421,6 +421,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
+name = "better-duck-bundled"
+version = "0.1.0-beta.8"
+
+[[package]]
+name = "better-duck-bundled-icu"
+version = "0.1.0-beta.8"
+
+[[package]]
 name = "better-duck-core"
 version = "0.1.0-beta.8"
 dependencies = [
@@ -469,6 +477,8 @@ dependencies = [
 name = "better-duck-sys"
 version = "0.1.0-beta.8"
 dependencies = [
+ "better-duck-bundled",
+ "better-duck-bundled-icu",
  "cc",
  "flate2",
  "serde",

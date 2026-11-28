@@ -1,7 +1,7 @@
 
 [workspace]
 resolver = "2"
-members = ["crates/better-duck-core", "crates/better-duck-diesel", "crates/better-duck-macros", "crates/better-duck-sys", "crates/better-duck-tauri", "xtask"]
+members = ["crates/better-duck-bundled", "crates/better-duck-bundled-icu", "crates/better-duck-core", "crates/better-duck-diesel", "crates/better-duck-macros", "crates/better-duck-sys", "crates/better-duck-tauri", "xtask"]
 # The example suite is its own detached workspace (examples/Cargo.toml) so its feature
 # sets never unify with the library's build/test gate. Keep it out of this workspace.
 exclude = ["examples"]
@@ -21,6 +21,8 @@ readme      = "README.md"
 
 [workspace.dependencies]
 better-duck-sys = { path = "crates/better-duck-sys", version = "0.1.0-beta.8" }
+better-duck-bundled     = { path = "crates/better-duck-bundled", version = "0.1.0-beta.8" }
+better-duck-bundled-icu = { path = "crates/better-duck-bundled-icu", version = "0.1.0-beta.8" }
 chrono         = { version = "0.4.45", default-features = false }
 log            = "0.4"
 parking_lot    = "0.12"
