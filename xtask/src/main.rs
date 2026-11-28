@@ -1,6 +1,6 @@
 //! Maintainer tooling for the `better-duck` workspace. Not published.
 //!
-//! `cargo run -p xtask -- upgrade-duckdb --tag v1.5.5` regenerates
+//! `cargo run -p xtask -- upgrade-duckdb --tag v1.5.6` regenerates
 //! `crates/better-duck-sys/vendor/duckdb.tar.gz` and
 //! `crates/better-duck-sys/src/bindings.rs` from a specific upstream
 //! `duckdb/duckdb` release tag — the *only* place a git checkout of DuckDB's
@@ -39,7 +39,7 @@ enum Command_ {
     /// Regenerate the vendored DuckDB source archive and FFI bindings from a
     /// specific upstream release tag.
     UpgradeDuckdb {
-        /// The `duckdb/duckdb` git tag to vendor, e.g. `v1.5.5`.
+        /// The `duckdb/duckdb` git tag to vendor, e.g. `v1.5.6`.
         #[arg(long)]
         tag: String,
 
@@ -164,7 +164,7 @@ const UPSTREAM_API_PATH: &str = "docs/current/clients/c/api.md";
 /// audit reproducible and makes adopting a newer reference a deliberate,
 /// reviewable commit. `duckdb-monitor.yml` watches `main` for drift and opens
 /// an issue, so pinning does not hide upstream changes.
-const UPSTREAM_API_COMMIT: &str = "49b7052be2f03f39fe8a7783fa16865d52e49136";
+const UPSTREAM_API_COMMIT: &str = "d6a1aad080334112d988c56548c83bdc08eab92c";
 
 fn upstream_api_url(reference: &str) -> String {
     format!("https://raw.githubusercontent.com/duckdb/duckdb-web/{reference}/{UPSTREAM_API_PATH}")
@@ -566,8 +566,8 @@ impl CapabilityLedger {
         if self.schema_version != 1 {
             bail!("unsupported capability ledger schema version {}", self.schema_version);
         }
-        if self.api_version != "1.5.5" {
-            bail!("capability ledger targets DuckDB {}, expected 1.5.5", self.api_version);
+        if self.api_version != "1.5.6" {
+            bail!("capability ledger targets DuckDB {}, expected 1.5.6", self.api_version);
         }
         if self.expected_total != catalog.methods.len() {
             bail!(
@@ -1588,7 +1588,7 @@ Interrupt.
     fn ledger(methods: Vec<CapabilityEntry>) -> CapabilityLedger {
         CapabilityLedger {
             schema_version: 1,
-            api_version: "1.5.5".to_owned(),
+            api_version: "1.5.6".to_owned(),
             expected_total: methods.len(),
             expected_production_used: 1,
             expected_pending: 1,

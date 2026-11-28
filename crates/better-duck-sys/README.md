@@ -23,7 +23,7 @@ LLVM/clang (for `bindgen`) on the machine running it — not on a consumer's
 machine.
 
 ```sh
-cargo run -p xtask -- upgrade-duckdb --tag v1.5.5
+cargo run -p xtask -- upgrade-duckdb --tag v1.5.6
 ```
 
 This clones `duckdb/duckdb` at the given tag into a temporary directory

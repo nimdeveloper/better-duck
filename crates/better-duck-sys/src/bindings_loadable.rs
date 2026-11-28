@@ -1,6 +1,44 @@
 //! Loadable-extension FFI surface — see xtask `generate_loadable_bindings`.
 #![allow(non_camel_case_types, non_snake_case, dead_code)]
 #![allow(rustdoc::broken_intra_doc_links, rustdoc::bare_urls)]
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct duckdb_string_t {
+    pub value: duckdb_string_t__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union duckdb_string_t__bindgen_ty_1 {
+    pub pointer: duckdb_string_t__bindgen_ty_1__bindgen_ty_1,
+    pub inlined: duckdb_string_t__bindgen_ty_1__bindgen_ty_2,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct duckdb_string_t__bindgen_ty_1__bindgen_ty_1 {
+    pub length: u32,
+    pub prefix: [::std::os::raw::c_char; 4usize],
+    pub ptr: *mut ::std::os::raw::c_char,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct duckdb_string_t__bindgen_ty_1__bindgen_ty_2 {
+    pub length: u32,
+    pub inlined: [::std::os::raw::c_char; 12usize],
+}
+pub const duckdb_state_DuckDBSuccess: duckdb_state = 0;
+pub const duckdb_state_DuckDBError: duckdb_state = 1;
+pub type duckdb_state = ::std::os::raw::c_uint;
+#[repr(C)]
+#[derive(Debug)]
+pub struct ArrowSchema {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct ArrowArray {
+    _unused: [u8; 0],
+}
+pub type idx_t = u64;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_INVALID: DUCKDB_TYPE = 0;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_BOOLEAN: DUCKDB_TYPE = 1;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_TINYINT: DUCKDB_TYPE = 2;
@@ -18,7 +56,6 @@ pub const DUCKDB_TYPE_DUCKDB_TYPE_DATE: DUCKDB_TYPE = 13;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_TIME: DUCKDB_TYPE = 14;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_INTERVAL: DUCKDB_TYPE = 15;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_HUGEINT: DUCKDB_TYPE = 16;
-pub const DUCKDB_TYPE_DUCKDB_TYPE_UHUGEINT: DUCKDB_TYPE = 32;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_VARCHAR: DUCKDB_TYPE = 17;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_BLOB: DUCKDB_TYPE = 18;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_DECIMAL: DUCKDB_TYPE = 19;
@@ -29,12 +66,13 @@ pub const DUCKDB_TYPE_DUCKDB_TYPE_ENUM: DUCKDB_TYPE = 23;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_LIST: DUCKDB_TYPE = 24;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_STRUCT: DUCKDB_TYPE = 25;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_MAP: DUCKDB_TYPE = 26;
-pub const DUCKDB_TYPE_DUCKDB_TYPE_ARRAY: DUCKDB_TYPE = 33;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_UUID: DUCKDB_TYPE = 27;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_UNION: DUCKDB_TYPE = 28;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_BIT: DUCKDB_TYPE = 29;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_TIME_TZ: DUCKDB_TYPE = 30;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_TIMESTAMP_TZ: DUCKDB_TYPE = 31;
+pub const DUCKDB_TYPE_DUCKDB_TYPE_UHUGEINT: DUCKDB_TYPE = 32;
+pub const DUCKDB_TYPE_DUCKDB_TYPE_ARRAY: DUCKDB_TYPE = 33;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_ANY: DUCKDB_TYPE = 34;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_BIGNUM: DUCKDB_TYPE = 35;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_SQLNULL: DUCKDB_TYPE = 36;
@@ -44,10 +82,6 @@ pub const DUCKDB_TYPE_DUCKDB_TYPE_TIME_NS: DUCKDB_TYPE = 39;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_GEOMETRY: DUCKDB_TYPE = 40;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_VARIANT: DUCKDB_TYPE = 41;
 pub type DUCKDB_TYPE = ::std::os::raw::c_uint;
-pub use self::DUCKDB_TYPE as duckdb_type;
-pub const duckdb_state_DuckDBSuccess: duckdb_state = 0;
-pub const duckdb_state_DuckDBError: duckdb_state = 1;
-pub type duckdb_state = ::std::os::raw::c_uint;
 pub const duckdb_pending_state_DUCKDB_PENDING_RESULT_READY: duckdb_pending_state = 0;
 pub const duckdb_pending_state_DUCKDB_PENDING_RESULT_NOT_READY: duckdb_pending_state = 1;
 pub const duckdb_pending_state_DUCKDB_PENDING_ERROR: duckdb_pending_state = 2;
@@ -169,14 +203,7 @@ pub const duckdb_catalog_entry_type_DUCKDB_CATALOG_ENTRY_TYPE_TYPE: duckdb_catal
 pub const duckdb_catalog_entry_type_DUCKDB_CATALOG_ENTRY_TYPE_DATABASE: duckdb_catalog_entry_type =
     9;
 pub type duckdb_catalog_entry_type = ::std::os::raw::c_uint;
-pub type idx_t = u64;
-pub type sel_t = u32;
-pub type duckdb_delete_callback_t =
-    ::std::option::Option<unsafe extern "C" fn(data: *mut ::std::os::raw::c_void)>;
-pub type duckdb_copy_callback_t = ::std::option::Option<
-    unsafe extern "C" fn(data: *mut ::std::os::raw::c_void) -> *mut ::std::os::raw::c_void,
->;
-pub type duckdb_task_state = *mut ::std::os::raw::c_void;
+pub use self::DUCKDB_TYPE as duckdb_type;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct duckdb_date {
@@ -278,30 +305,6 @@ pub struct duckdb_query_progress_type {
     pub total_rows_to_process: u64,
 }
 #[repr(C)]
-#[derive(Copy, Clone)]
-pub struct duckdb_string_t {
-    pub value: duckdb_string_t__bindgen_ty_1,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union duckdb_string_t__bindgen_ty_1 {
-    pub pointer: duckdb_string_t__bindgen_ty_1__bindgen_ty_1,
-    pub inlined: duckdb_string_t__bindgen_ty_1__bindgen_ty_2,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct duckdb_string_t__bindgen_ty_1__bindgen_ty_1 {
-    pub length: u32,
-    pub prefix: [::std::os::raw::c_char; 4usize],
-    pub ptr: *mut ::std::os::raw::c_char,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct duckdb_string_t__bindgen_ty_1__bindgen_ty_2 {
-    pub length: u32,
-    pub inlined: [::std::os::raw::c_char; 12usize],
-}
-#[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct duckdb_list_entry {
     pub offset: u64,
@@ -316,18 +319,6 @@ pub struct duckdb_column {
     pub deprecated_name: *mut ::std::os::raw::c_char,
     pub internal_data: *mut ::std::os::raw::c_void,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_vector {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_vector = *mut _duckdb_vector;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_selection_vector {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_selection_vector = *mut _duckdb_selection_vector;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct duckdb_string {
@@ -473,10 +464,167 @@ pub struct _duckdb_expression {
 pub type duckdb_expression = *mut _duckdb_expression;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct _duckdb_extension_info {
+pub struct _duckdb_vector {
     pub internal_ptr: *mut ::std::os::raw::c_void,
 }
-pub type duckdb_extension_info = *mut _duckdb_extension_info;
+pub type duckdb_vector = *mut _duckdb_vector;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_selection_vector {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_selection_vector = *mut _duckdb_selection_vector;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_arrow_options {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_arrow_options = *mut _duckdb_arrow_options;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_arrow {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_arrow = *mut _duckdb_arrow;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_arrow_stream {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_arrow_stream = *mut _duckdb_arrow_stream;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_arrow_schema {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_arrow_schema = *mut _duckdb_arrow_schema;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_arrow_array {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_arrow_array = *mut _duckdb_arrow_array;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_arrow_converted_schema {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_arrow_converted_schema = *mut _duckdb_arrow_converted_schema;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_file_open_options {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_file_open_options = *mut _duckdb_file_open_options;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_file_system {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_file_system = *mut _duckdb_file_system;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_file_handle {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_file_handle = *mut _duckdb_file_handle;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_catalog {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_catalog = *mut _duckdb_catalog;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_catalog_entry {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_catalog_entry = *mut _duckdb_catalog_entry;
+pub type duckdb_task_state = *mut ::std::os::raw::c_void;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_scalar_function {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_scalar_function = *mut _duckdb_scalar_function;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_scalar_function_set {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_scalar_function_set = *mut _duckdb_scalar_function_set;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_aggregate_function {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_aggregate_function = *mut _duckdb_aggregate_function;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_aggregate_function_set {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_aggregate_function_set = *mut _duckdb_aggregate_function_set;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_aggregate_state {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_aggregate_state = *mut _duckdb_aggregate_state;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_table_function {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_table_function = *mut _duckdb_table_function;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_cast_function {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_cast_function = *mut _duckdb_cast_function;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_copy_function {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_copy_function = *mut _duckdb_copy_function;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_copy_function_bind_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_copy_function_bind_info = *mut _duckdb_copy_function_bind_info;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_copy_function_global_init_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_copy_function_global_init_info = *mut _duckdb_copy_function_global_init_info;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_copy_function_sink_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_copy_function_sink_info = *mut _duckdb_copy_function_sink_info;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_copy_function_finalize_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_copy_function_finalize_info = *mut _duckdb_copy_function_finalize_info;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_replacement_scan_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_replacement_scan_info = *mut _duckdb_replacement_scan_info;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_log_storage {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+pub type duckdb_log_storage = *mut _duckdb_log_storage;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_function_info {
@@ -497,45 +645,44 @@ pub struct _duckdb_init_info {
 pub type duckdb_init_info = *mut _duckdb_init_info;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct _duckdb_scalar_function {
+pub struct _duckdb_extension_info {
     pub internal_ptr: *mut ::std::os::raw::c_void,
 }
-pub type duckdb_scalar_function = *mut _duckdb_scalar_function;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_scalar_function_set {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_scalar_function_set = *mut _duckdb_scalar_function_set;
-pub type duckdb_scalar_function_bind_t =
+pub type duckdb_extension_info = *mut _duckdb_extension_info;
+pub type sel_t = u32;
+pub type duckdb_delete_callback_t =
+    ::std::option::Option<unsafe extern "C" fn(data: *mut ::std::os::raw::c_void)>;
+pub type duckdb_copy_callback_t = ::std::option::Option<
+    unsafe extern "C" fn(data: *mut ::std::os::raw::c_void) -> *mut ::std::os::raw::c_void,
+>;
+pub type duckdb_table_function_bind_t =
     ::std::option::Option<unsafe extern "C" fn(info: duckdb_bind_info)>;
-pub type duckdb_scalar_function_init_t =
+pub type duckdb_table_function_init_t =
     ::std::option::Option<unsafe extern "C" fn(info: duckdb_init_info)>;
-pub type duckdb_scalar_function_t = ::std::option::Option<
+pub type duckdb_table_function_t = ::std::option::Option<
+    unsafe extern "C" fn(info: duckdb_function_info, output: duckdb_data_chunk),
+>;
+pub type duckdb_replacement_callback_t = ::std::option::Option<
     unsafe extern "C" fn(
-        info: duckdb_function_info,
-        input: duckdb_data_chunk,
-        output: duckdb_vector,
+        info: duckdb_replacement_scan_info,
+        table_name: *const ::std::os::raw::c_char,
+        data: *mut ::std::os::raw::c_void,
     ),
 >;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_aggregate_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_aggregate_function = *mut _duckdb_aggregate_function;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_aggregate_function_set {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_aggregate_function_set = *mut _duckdb_aggregate_function_set;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_aggregate_state {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_aggregate_state = *mut _duckdb_aggregate_state;
+pub type duckdb_logger_write_log_entry_t = ::std::option::Option<
+    unsafe extern "C" fn(
+        extra_data: *mut ::std::os::raw::c_void,
+        timestamp: *mut duckdb_timestamp,
+        level: *const ::std::os::raw::c_char,
+        log_type: *const ::std::os::raw::c_char,
+        log_message: *const ::std::os::raw::c_char,
+    ),
+>;
+pub type duckdb_copy_function_sink_t = ::std::option::Option<
+    unsafe extern "C" fn(info: duckdb_copy_function_sink_info, input: duckdb_data_chunk),
+>;
+pub type duckdb_copy_function_finalize_t =
+    ::std::option::Option<unsafe extern "C" fn(info: duckdb_copy_function_finalize_info)>;
 pub type duckdb_aggregate_state_size =
     ::std::option::Option<unsafe extern "C" fn(info: duckdb_function_info) -> idx_t>;
 pub type duckdb_aggregate_init_t = ::std::option::Option<
@@ -567,64 +714,17 @@ pub type duckdb_aggregate_finalize_t = ::std::option::Option<
         offset: idx_t,
     ),
 >;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_table_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_table_function = *mut _duckdb_table_function;
-pub type duckdb_table_function_bind_t =
+pub type duckdb_scalar_function_bind_t =
     ::std::option::Option<unsafe extern "C" fn(info: duckdb_bind_info)>;
-pub type duckdb_table_function_init_t =
+pub type duckdb_scalar_function_init_t =
     ::std::option::Option<unsafe extern "C" fn(info: duckdb_init_info)>;
-pub type duckdb_table_function_t = ::std::option::Option<
-    unsafe extern "C" fn(info: duckdb_function_info, output: duckdb_data_chunk),
+pub type duckdb_scalar_function_t = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_function_info,
+        input: duckdb_data_chunk,
+        output: duckdb_vector,
+    ),
 >;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_copy_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_copy_function = *mut _duckdb_copy_function;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_copy_function_bind_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_copy_function_bind_info = *mut _duckdb_copy_function_bind_info;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_copy_function_global_init_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_copy_function_global_init_info = *mut _duckdb_copy_function_global_init_info;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_copy_function_sink_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_copy_function_sink_info = *mut _duckdb_copy_function_sink_info;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_copy_function_finalize_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_copy_function_finalize_info = *mut _duckdb_copy_function_finalize_info;
-pub type duckdb_copy_function_bind_t =
-    ::std::option::Option<unsafe extern "C" fn(info: duckdb_copy_function_bind_info)>;
-pub type duckdb_copy_function_global_init_t =
-    ::std::option::Option<unsafe extern "C" fn(info: duckdb_copy_function_global_init_info)>;
-pub type duckdb_copy_function_sink_t = ::std::option::Option<
-    unsafe extern "C" fn(info: duckdb_copy_function_sink_info, input: duckdb_data_chunk),
->;
-pub type duckdb_copy_function_finalize_t =
-    ::std::option::Option<unsafe extern "C" fn(info: duckdb_copy_function_finalize_info)>;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_cast_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_cast_function = *mut _duckdb_cast_function;
 pub type duckdb_cast_function_t = ::std::option::Option<
     unsafe extern "C" fn(
         info: duckdb_function_info,
@@ -633,110 +733,10 @@ pub type duckdb_cast_function_t = ::std::option::Option<
         output: duckdb_vector,
     ) -> bool,
 >;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_replacement_scan_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_replacement_scan_info = *mut _duckdb_replacement_scan_info;
-pub type duckdb_replacement_callback_t = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_replacement_scan_info,
-        table_name: *const ::std::os::raw::c_char,
-        data: *mut ::std::os::raw::c_void,
-    ),
->;
-#[repr(C)]
-#[derive(Debug)]
-pub struct ArrowArray {
-    _unused: [u8; 0],
-}
-#[repr(C)]
-#[derive(Debug)]
-pub struct ArrowSchema {
-    _unused: [u8; 0],
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_arrow {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_arrow = *mut _duckdb_arrow;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_arrow_stream {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_arrow_stream = *mut _duckdb_arrow_stream;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_arrow_schema {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_arrow_schema = *mut _duckdb_arrow_schema;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_arrow_converted_schema {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_arrow_converted_schema = *mut _duckdb_arrow_converted_schema;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_arrow_array {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_arrow_array = *mut _duckdb_arrow_array;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_arrow_options {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_arrow_options = *mut _duckdb_arrow_options;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_file_open_options {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_file_open_options = *mut _duckdb_file_open_options;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_file_system {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_file_system = *mut _duckdb_file_system;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_file_handle {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_file_handle = *mut _duckdb_file_handle;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_catalog {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_catalog = *mut _duckdb_catalog;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_catalog_entry {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_catalog_entry = *mut _duckdb_catalog_entry;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_log_storage {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-pub type duckdb_log_storage = *mut _duckdb_log_storage;
-pub type duckdb_logger_write_log_entry_t = ::std::option::Option<
-    unsafe extern "C" fn(
-        extra_data: *mut ::std::os::raw::c_void,
-        timestamp: *mut duckdb_timestamp,
-        level: *const ::std::os::raw::c_char,
-        log_type: *const ::std::os::raw::c_char,
-        log_message: *const ::std::os::raw::c_char,
-    ),
->;
+pub type duckdb_copy_function_bind_t =
+    ::std::option::Option<unsafe extern "C" fn(info: duckdb_copy_function_bind_info)>;
+pub type duckdb_copy_function_global_init_t =
+    ::std::option::Option<unsafe extern "C" fn(info: duckdb_copy_function_global_init_info)>;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct duckdb_extension_access {

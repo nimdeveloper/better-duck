@@ -81,7 +81,7 @@ These are the commands CI runs; make sure they all pass before opening a PR:
 # Format (uses nightly options when available; stable silently skips them)
 cargo fmt --all
 
-# Audit the filtered DuckDB v1.5.5 API catalog against production Rust usage
+# Audit the filtered DuckDB v1.5.6 API catalog against production Rust usage
 cargo run --locked -p xtask -- audit-capabilities
 
 # Lint — zero warnings allowed

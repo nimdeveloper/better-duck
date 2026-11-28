@@ -33,6 +33,6 @@ pub use bindings::*;
 pub use error::{DuckDBError, DuckDBSuccess, Error};
 
 /// The upstream DuckDB release tag this crate's vendored source and bindings
-/// were generated from (e.g. `"v1.5.5"`), set by `build.rs` from the vendored
+/// were generated from (e.g. `"v1.5.6"`), set by `build.rs` from the vendored
 /// archive's own `manifest.json`.
 pub const DUCKDB_VENDORED_VERSION: &str = env!("DUCKDB_VENDORED_VERSION");
