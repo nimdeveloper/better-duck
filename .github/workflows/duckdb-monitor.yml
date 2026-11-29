@@ -1,3 +1,14 @@
+# Watches duckdb/duckdb for new releases and C API changes, once per better-duck line
+# (see CONTRIBUTING.md "Git flow"):
+#
+#   line 1.5 -> v1.5-variegata   follows the 1.5.x patch releases only
+#   line 2.0 -> v2.0-cyanoptera  follows every 2.x.y (2.0 patches and later 2.X minors),
+#                                plus the upcoming next minor (2.1) while it is in development
+#
+# Scheduled workflows run only from the default branch, so this one file watches both lines
+# as a two-entry matrix. Each leg keeps its own state artifact and labels its issues
+# `duckdb-line:<line>`. `.github/duckdb-line.json` on each line's branch records the DuckDB
+# version that branch is pinned to, so "is this branch behind upstream?" is explicit.
 name: DuckDB Upstream Monitor
 
 on:
@@ -33,10 +44,6 @@ env:
   DUCKDB_REPO: duckdb/duckdb
   DUCKDB_WEB_REPO: duckdb/duckdb-web
 
-  # The artifact is immutable in Actions v4+.
-  # Every successful run publishes a new artifact with this logical name.
-  STATE_ARTIFACT_NAME: duckdb-monitor-state
-
   # 90 is the maximum artifact retention configured by GitHub Actions for
   # normal repositories unless the repository has a lower setting.
   STATE_RETENTION_DAYS: 90
@@ -46,22 +53,46 @@ env:
   # the current flash model. Override from repository variable GEMINI_MODEL if desired.
   GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-flash-latest' }}
 
-  # DuckDB introduced its every-other-version LTS cadence at 1.4:
-  # 1.4 = LTS, 1.5 = current, 1.6 = LTS, etc.
-  LTS_MIN_MINOR: 4
-
   # The machine-readable C API spec (`api_spec/` YAML) only appears from DuckDB
   # 1.5.6 onward — it was added mid-way through the 1.5 patch line, so 1.5.0–1.5.5
-  # (and every earlier line, including the 1.4 LTS) have no api_spec. This floor is
+  # (and every earlier line) have no api_spec. This floor is
   # compared at full `major.minor.patch` granularity: refs below it fall back to
   # header-based tracking (and the Markdown channel still covers those lines).
   API_SPEC_MIN_VERSION: "1.5.6"
 
 jobs:
   monitor:
-    name: Monitor DuckDB releases and C API
+    name: Monitor DuckDB ${{ matrix.line }} (branch ${{ matrix.branch }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
+    # One independent run per better-duck line. Scheduled workflows only fire from the default
+    # branch, so a single file here watches both lines; each leg has its own state artifact,
+    # issue label and tag filter. 1.5 never sees 2.x tags and vice versa.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - line: "1.5"
+            branch: v1.5-variegata
+            # 1.5.x patch releases only.
+            tag_re: '^v1\.5\.[0-9]+$'
+            # The next minor (1.6) is not tracked: this line is in maintenance.
+            track_next: "false"
+          - line: "2.0"
+            branch: v2.0-cyanoptera
+            # Every 2.x.y: 2.0 patch releases and later 2.X minors.
+            tag_re: '^v2\.[0-9]+\.[0-9]+$'
+            track_next: "true"
+
+    env:
+      LINE: ${{ matrix.line }}
+      LINE_BRANCH: ${{ matrix.branch }}
+      TAG_RE: ${{ matrix.tag_re }}
+      TRACK_NEXT: ${{ matrix.track_next }}
+      # The artifact is immutable in Actions v4+. Every successful run publishes a new
+      # artifact with this logical name (one per line).
+      STATE_ARTIFACT_NAME: duckdb-monitor-state-${{ matrix.line }}
 
     steps:
       - name: Checkout repository
@@ -105,6 +136,30 @@ jobs:
           chmod +x .github/scripts/duckdb-monitor/fetch_surface.sh
 
           echo "SURFACE_SCRIPTS=$GITHUB_WORKSPACE/.github/scripts/duckdb-monitor" >> "$GITHUB_ENV"
+
+      - name: Resolve line configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          # Each line's branch owns `.github/duckdb-line.json` (the DuckDB version that
+          # branch is pinned to). Read it from that branch via the API, since this job
+          # is checked out on the default branch.
+          pinned=""
+          if cfg="$(
+            gh api \
+              -H 'Accept: application/vnd.github.raw+json' \
+              "repos/${GITHUB_REPOSITORY}/contents/.github/duckdb-line.json?ref=${LINE_BRANCH}" 2>/dev/null
+          )"; then
+            pinned="$(jq -r '.pinned // empty' <<<"$cfg" 2>/dev/null || true)"
+          else
+            echo "::warning::${LINE_BRANCH} has no .github/duckdb-line.json yet; the pinned DuckDB version is unknown."
+          fi
+
+          echo "PINNED_VERSION=${pinned}" >> "$GITHUB_ENV"
+          echo "Monitoring better-duck line ${LINE} (branch ${LINE_BRANCH}); pinned DuckDB: ${pinned:-unknown}"
 
       # -----------------------------------------------------------------------
       # Persistent state: download latest surviving artifact
@@ -162,7 +217,6 @@ jobs:
             "createdAt": null,
             "updatedAt": null,
             "current": null,
-            "lts": null,
             "api": {},
             "releases": {},
             "preview": null
@@ -226,7 +280,7 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          echo "Fetching DuckDB releases..."
+          echo "Fetching DuckDB releases for line ${LINE} (tags matching ${TAG_RE})..."
 
           releases="$(
             gh api \
@@ -236,121 +290,35 @@ jobs:
             jq 'add'
           )"
 
+          # Only releases belonging to this better-duck line: 1.5.x for the 1.5 line;
+          # every 2.x.y (2.0 patches and later 2.X minors) for the 2.0 line.
           stable_releases="$(
-            jq '
+            jq --arg re "$TAG_RE" '
               map(
                 select(
                   .draft == false and
                   .prerelease == false and
-                  (.tag_name | test("^v?[0-9]+\\.[0-9]+\\.[0-9]+$"))
+                  (.tag_name | test($re))
                 )
               )
-              | sort_by(
-                  (
-                    .tag_name
-                    | sub("^v"; "")
-                    | split(".")
-                    | map(tonumber)
-                  )
-                )
-                | reverse
+              | sort_by(.tag_name | sub("^v"; "") | split(".") | map(tonumber))
+              | reverse
             ' <<<"$releases"
           )"
 
           if [ "$(jq 'length' <<<"$stable_releases")" -eq 0 ]; then
-            echo "::error::No stable semantic-version DuckDB releases found."
+            echo "::error::No stable DuckDB releases match ${TAG_RE} (line ${LINE})."
             exit 1
           fi
 
-          latest_release="$(
-            jq -c '.[0]' <<<"$stable_releases"
-          )"
-
-          latest_tag="$(
-            jq -r '.tag_name' <<<"$latest_release"
-          )"
-
+          latest_release="$(jq -c '.[0]' <<<"$stable_releases")"
+          latest_tag="$(jq -r '.tag_name' <<<"$latest_release")"
           latest_version="${latest_tag#v}"
-
-          latest_major="$(
-            cut -d. -f1 <<<"$latest_version"
-          )"
-
-          latest_minor="$(
-            cut -d. -f2 <<<"$latest_version"
-          )"
-
+          latest_major="$(cut -d. -f1 <<<"$latest_version")"
+          latest_minor="$(cut -d. -f2 <<<"$latest_version")"
           current_line="${latest_major}.${latest_minor}"
-
-          # DuckDB's support policy says that beginning with v1.4,
-          # every other version is LTS. Therefore, find the newest stable
-          # release on an even minor line >= 4.
-          lts_release="$(
-            jq -c \
-              --argjson minMinor "$LTS_MIN_MINOR" '
-                [
-                  .[]
-                  | .version = (
-                      .tag_name
-                      | sub("^v"; "")
-                  )
-                  | .major = (
-                      .version
-                      | split(".")
-                      | .[0]
-                      | tonumber
-                  )
-                  | .minor = (
-                      .version
-                      | split(".")
-                      | .[1]
-                      | tonumber
-                  )
-                  | select(
-                      .minor >= $minMinor and
-                      (.minor % 2 == 0)
-                  )
-                ]
-                | .[0] // empty
-              ' <<<"$stable_releases"
-          )"
-
-          if [ -z "$lts_release" ]; then
-            echo "::error::Unable to determine LTS release."
-            exit 1
-          fi
-
-          lts_tag="$(
-            jq -r '.tag_name' <<<"$lts_release"
-          )"
-
-          lts_version="${lts_tag#v}"
-
-          lts_major="$(
-            cut -d. -f1 <<<"$lts_version"
-          )"
-
-          lts_minor="$(
-            cut -d. -f2 <<<"$lts_version"
-          )"
-
-          lts_line="${lts_major}.${lts_minor}"
-
-          latest_url="$(
-            jq -r '.html_url' <<<"$latest_release"
-          )"
-
-          latest_published="$(
-            jq -r '.published_at // .created_at' <<<"$latest_release"
-          )"
-
-          lts_url="$(
-            jq -r '.html_url' <<<"$lts_release"
-          )"
-
-          lts_published="$(
-            jq -r '.published_at // .created_at' <<<"$lts_release"
-          )"
+          latest_url="$(jq -r '.html_url' <<<"$latest_release")"
+          latest_published="$(jq -r '.published_at // .created_at' <<<"$latest_release")"
 
           jq -n \
             --arg latestTag "$latest_tag" \
@@ -358,11 +326,6 @@ jobs:
             --arg currentLine "$current_line" \
             --arg latestUrl "$latest_url" \
             --arg latestPublished "$latest_published" \
-            --arg ltsTag "$lts_tag" \
-            --arg ltsVersion "$lts_version" \
-            --arg ltsLine "$lts_line" \
-            --arg ltsUrl "$lts_url" \
-            --arg ltsPublished "$lts_published" \
             '{
               current: {
                 tag: $latestTag,
@@ -370,13 +333,6 @@ jobs:
                 line: $currentLine,
                 url: $latestUrl,
                 publishedAt: $latestPublished
-              },
-              lts: {
-                tag: $ltsTag,
-                version: $ltsVersion,
-                line: $ltsLine,
-                url: $ltsUrl,
-                publishedAt: $ltsPublished
               }
             }' > "$RUNNER_TEMP/releases-context.json"
 
@@ -387,80 +343,67 @@ jobs:
 
           printf '%s\n' "$stable_releases" > "$RUNNER_TEMP/stable-releases.json"
 
+          # Make "is this branch behind upstream?" explicit, independent of the state artifact.
+          if [ -n "${PINNED_VERSION:-}" ] && [ "$PINNED_VERSION" != "$latest_version" ]; then
+            echo "::notice::Upstream DuckDB ${latest_version} is newer than ${LINE_BRANCH}'s pinned ${PINNED_VERSION}."
+          fi
+
       - name: Resolve upcoming preview version
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          # DuckDB-web's root `_config.yml` records the rolling channel versions as flat
-          # scalar keys, e.g.
-          #   current_short_duckdb_version: "1.5"
-          #   preview_short_duckdb_version: "2.0-dev"
-          # We read just those two keys (no YAML dependency needed) to learn which line
-          # DuckDB is currently shipping and which line it is previewing.
-          config_file="$RUNNER_TEMP/duckdb-web-config.yml"
-
-          http_code="$(
-            curl \
-              --silent \
-              --show-error \
-              --location \
-              --retry 4 \
-              --retry-delay 2 \
-              --retry-connrefused \
-              --write-out '%{http_code}' \
-              --output "$config_file" \
-              "https://raw.githubusercontent.com/${DUCKDB_WEB_REPO}/main/_config.yml"
-          )"
-
-          # Extracts a flat `key: "value"` (or unquoted) scalar from the config file.
-          read_config_key() {
-            grep -E "^[[:space:]]*$1[[:space:]]*:" "$config_file" |
-              head -n1 |
-              sed -E "s/^[[:space:]]*$1[[:space:]]*:[[:space:]]*//; s/^[\"']//; s/[\"'][[:space:]]*$//; s/[[:space:]]*$//"
-          }
+          # The "upcoming" version is the next minor after this line's newest release
+          # (2.0 -> 2.1). It exists once duckdb-web publishes docs for it or records
+          # `next_duckdb_*_dev_version: "2.1.0-..."` in its root `_config.yml`.
+          # The 1.5 line is in maintenance and does not track the next minor (and never
+          # looks at 2.x: that belongs to the 2.0 leg).
+          current_line="$(jq -r '.current.line' "$RELEASE_CONTEXT")"
+          major="${current_line%%.*}"
+          minor="${current_line##*.}"
+          next_line="${major}.$((minor + 1))"
 
           preview_raw=""
-          current_short=""
-          if [ "$http_code" = "200" ]; then
-            preview_raw="$(read_config_key preview_short_duckdb_version || true)"
-            current_short="$(read_config_key current_short_duckdb_version || true)"
-          else
-            echo "::warning::Could not fetch _config.yml (HTTP ${http_code}); upcoming-version tracking is skipped this run."
-          fi
-
-          # `current_short` is authoritative for the shipped line; fall back to the line
-          # derived from the newest stable GitHub release if the key is absent.
-          current_line="$current_short"
-          if [ -z "$current_line" ]; then
-            current_line="$(jq -r '.current.line' "$RELEASE_CONTEXT")"
-          fi
-
-          # Reduce a version string (e.g. "2.0-dev", "2.1", "v2.0") to its `major.minor` line.
-          to_line() {
-            printf '%s' "$1" |
-              sed -E 's/^v//; s/-.*$//' |
-              awk -F. 'NF>=2 { print $1"."$2 } NF==1 { print $1".0" }'
-          }
-
-          # Numeric comparison of two `major.minor` lines: prints 1 if $1 > $2, else 0.
-          line_gt() {
-            awk -v a="$1" -v b="$2" '
-              BEGIN {
-                na = split(a, pa, ".");
-                nb = split(b, pb, ".");
-                amaj = pa[1] + 0; amin = (na >= 2 ? pa[2] : 0) + 0;
-                bmaj = pb[1] + 0; bmin = (nb >= 2 ? pb[2] : 0) + 0;
-                if (amaj > bmaj || (amaj == bmaj && amin > bmin)) { print 1 } else { print 0 }
-              }'
-          }
-
           preview_line=""
           has_upcoming="false"
-          if [ -n "$preview_raw" ] && [ -n "$current_line" ]; then
-            preview_line="$(to_line "$preview_raw")"
-            if [ "$(line_gt "$preview_line" "$current_line")" = "1" ]; then
+
+          if [ "${TRACK_NEXT:-false}" = "true" ]; then
+            config_file="$RUNNER_TEMP/duckdb-web-config.yml"
+            http_code="$(
+              curl \
+                --silent \
+                --show-error \
+                --location \
+                --retry 4 \
+                --retry-delay 2 \
+                --retry-connrefused \
+                --write-out '%{http_code}' \
+                --output "$config_file" \
+                "https://raw.githubusercontent.com/${DUCKDB_WEB_REPO}/main/_config.yml" || true
+            )"
+
+            config_hit="false"
+            if [ "$http_code" = "200" ]; then
+              if grep -Eq "^[[:space:]]*next_duckdb_[a-z_]*dev_version:[[:space:]]*[\"']?${next_line}[.]" "$config_file"; then
+                config_hit="true"
+              fi
+            else
+              echo "::warning::Could not fetch _config.yml (HTTP ${http_code}); relying on the docs probe only."
+            fi
+
+            docs_code="$(
+              curl \
+                --silent \
+                --location \
+                --output /dev/null \
+                --write-out '%{http_code}' \
+                "https://raw.githubusercontent.com/${DUCKDB_WEB_REPO}/main/docs/${next_line}/clients/c/api.md" || true
+            )"
+
+            if [ "$config_hit" = "true" ] || [ "$docs_code" = "200" ]; then
               has_upcoming="true"
+              preview_line="$next_line"
+              preview_raw="${next_line}-dev"
             fi
           fi
 
@@ -482,67 +425,34 @@ jobs:
           echo "Upcoming-version resolution:"
           jq '.' "$RUNNER_TEMP/preview-context.json"
 
-      - name: Discover documentation channels
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Resolve and fetch C API documents
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          docs_listing="$(
-            gh api \
-              --paginate \
-              --slurp \
-              "repos/${DUCKDB_WEB_REPO}/contents/docs?ref=main" |
-            jq 'add'
-          )"
+          # duckdb-web keeps one numbered directory per line (`docs/1.5`, `docs/2.0`, ...);
+          # the old rolling `current`/`lts`/`preview` names no longer exist. The line's
+          # newest release picks its directory (logical channel `current`); the upcoming
+          # minor, when there is one, is the logical channel `preview`.
+          DOC_CHANNELS="$RUNNER_TEMP/doc-channels.json"
 
-          # DuckDB-web keeps frozen numeric snapshots (e.g. `1.0`, `1.3`) next to
-          # rolling named channels (`current`, `lts`, `preview`, and any future name).
-          # Numeric snapshots are previous versions that never change, so we omit them
-          # and monitor every non-numeric channel directory — adapting automatically to
-          # any new channel name with no code change.
+          current_line="$(jq -r '.current.line' "$RELEASE_CONTEXT")"
           channels="$(
-            jq -c '
-              [
-                .[]
-                | select(.type == "dir")
-                | .name
-                | select(test("^v?[0-9]+(\\.[0-9]+)*$") | not)
-              ]
-              | unique
-              | sort
-              | map({ name: ., path: ("docs/" + . + "/clients/c/api.md") })
-            ' <<<"$docs_listing"
+            jq -nc --arg p "docs/${current_line}/clients/c/api.md" \
+              '[{ name: "current", path: $p }]'
           )"
 
-          archived="$(
-            jq -c '
-              [ .[] | select(.type == "dir") | .name
-                | select(test("^v?[0-9]+(\\.[0-9]+)*$")) ]
-              | unique
-              | sort_by(ltrimstr("v") | split(".") | map(tonumber))
-            ' <<<"$docs_listing"
-          )"
-
-          if [ "$(jq 'length' <<<"$channels")" -eq 0 ]; then
-            echo "::error::No documentation channels were found under docs/."
-            exit 1
+          if [ "$(jq -r '.hasUpcoming' "$PREVIEW_CONTEXT")" = "true" ]; then
+            preview_line="$(jq -r '.previewLine' "$PREVIEW_CONTEXT")"
+            channels="$(
+              jq -c --arg p "docs/${preview_line}/clients/c/api.md" \
+                '. + [{ name: "preview", path: $p }]' <<<"$channels"
+            )"
           fi
 
-          jq -n --argjson channels "$channels" --argjson archived "$archived" \
-            '{ channels: $channels, archived: $archived }' \
-            > "$RUNNER_TEMP/doc-channels.json"
-
-          echo "DOC_CHANNELS=$RUNNER_TEMP/doc-channels.json" >> "$GITHUB_ENV"
-
-          echo "Monitored channels (rolling) and omitted archived numeric versions:"
-          jq '.' "$RUNNER_TEMP/doc-channels.json"
-
-      - name: Fetch DuckDB C API documents
-        shell: bash
-        run: |
-          set -Eeuo pipefail
+          jq -n --argjson channels "$channels" \
+            '{ channels: $channels, archived: [] }' > "$DOC_CHANNELS"
+          echo "DOC_CHANNELS=$DOC_CHANNELS" >> "$GITHUB_ENV"
 
           mkdir -p "$RUNNER_TEMP/api"
 
@@ -554,8 +464,9 @@ jobs:
             path="$(jq -r '.path' <<<"$channel")"
             out="$RUNNER_TEMP/api/${name}.md"
 
-            # A channel directory may exist without a C API document; a missing file
-            # is skipped (not fatal), so unrelated directories never break the run.
+            # A missing document is skipped, not fatal: the code-level api_spec diff
+            # below does not depend on the Markdown, and a brand-new line may not have
+            # docs yet.
             http_code="$(
               curl \
                 --silent \
@@ -566,11 +477,11 @@ jobs:
                 --retry-connrefused \
                 --write-out '%{http_code}' \
                 --output "$out" \
-                "https://raw.githubusercontent.com/${DUCKDB_WEB_REPO}/main/${path}"
+                "https://raw.githubusercontent.com/${DUCKDB_WEB_REPO}/main/${path}" || true
             )"
 
             if [ "$http_code" != "200" ]; then
-              echo "::notice::No C API document for channel '${name}' (HTTP ${http_code}); skipping."
+              echo "::warning::No C API document for channel '${name}' at ${path} (HTTP ${http_code}); skipping it."
               rm -f "$out"
               continue
             fi
@@ -582,18 +493,15 @@ jobs:
             jq -c '.channels[]' "$DOC_CHANNELS"
           )
 
-          if [ "$(jq 'length' <<<"$available")" -eq 0 ]; then
-            echo "::error::No channel exposed a C API document."
-            exit 1
-          fi
-
-          # Narrow the channel list to those that actually have an api.md.
+          # Keep only the channels that actually have a document.
           jq --argjson avail "$available" '.channels = $avail' "$DOC_CHANNELS" \
             > "$RUNNER_TEMP/doc-channels.updated.json"
           mv "$RUNNER_TEMP/doc-channels.updated.json" "$DOC_CHANNELS"
 
           printf '%s\n' "$hashes" | jq '.' > "$RUNNER_TEMP/api-hashes.json"
 
+          echo "Monitored documentation channels:"
+          jq '.' "$DOC_CHANNELS"
           echo "API document hashes (by channel):"
           jq '.' "$RUNNER_TEMP/api-hashes.json"
 
@@ -729,16 +637,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/surfaces" "$RUNNER_TEMP/code-changes" "$STATE_ROOT/surfaces"
 
           current_tag="$(jq -r '.current.tag' "$RELEASE_CONTEXT")"
-          lts_tag="$(jq -r '.lts.tag' "$RELEASE_CONTEXT")"
 
-          # Resolve the preview line's dev branch (e.g. 2.0 -> v2.0-cyanoptera) by
-          # listing duckdb/duckdb branches named `v<line>-*`. This is the "docs lag
-          # behind code" source: we read the C API straight from the dev branch.
+          # Resolve the preview line's dev branch (e.g. 2.1 -> v2.1-<codename>) by
+          # listing duckdb/duckdb branches named `v<line>-*`; until DuckDB cuts that
+          # branch the next minor is developed on `main`. This is the "docs lag behind
+          # code" source: we read the C API straight from the dev branch.
           preview_ref=""
           if [ "$(jq -r '.hasUpcoming' "$PREVIEW_CONTEXT")" = "true" ]; then
             preview_line="$(jq -r '.previewLine' "$PREVIEW_CONTEXT")"
             branches="$(gh api --paginate "repos/${DUCKDB_REPO}/branches?per_page=100" --jq '.[].name' 2>/dev/null || true)"
             preview_ref="$(printf '%s\n' "$branches" | grep -E "^v${preview_line}-" | head -n1 || true)"
+            if [ -z "$preview_ref" ]; then
+              preview_ref="main"
+            fi
           fi
 
           code_changed=false
@@ -746,7 +657,7 @@ jobs:
           fetch() { bash "$SCRIPTS/fetch_surface.sh" "$1" "$2" "${3:-auto}"; }
 
           # DuckDB's machine-readable api_spec began at API_SPEC_MIN_VERSION; refs
-          # before it (the 1.4 LTS, and 1.5.0–1.5.5) have no api_spec, so the
+          # before it (1.5.0–1.5.5 and earlier lines) have no api_spec, so the
           # rolling spec-based channels skip them (the Markdown channel still
           # covers those lines). Version-over-version release diffs instead fall
           # back to header-vs-header below, so a change landing right at the
@@ -772,7 +683,7 @@ jobs:
           }
           has_api_spec() { [ "$(ver_lt "$(ver_of "$1")" "$(ver_of "$API_SPEC_MIN_VERSION")")" = "0" ]; }
 
-          # Diff a rolling key (current/lts/preview) against the surface stored in state.
+          # Diff a rolling key (current/preview) against the surface stored in state.
           diff_tracked() {
             local key="$1" ref="$2"
             local new="$RUNNER_TEMP/surfaces/${key}.json"
@@ -795,11 +706,6 @@ jobs:
             diff_tracked current "$current_tag"
           else
             echo "::notice::current $(ver_of "$current_tag") predates api_spec (< ${API_SPEC_MIN_VERSION}); skipping rolling code-level tracking."
-          fi
-          if has_api_spec "$lts_tag"; then
-            diff_tracked lts "$lts_tag"
-          else
-            echo "::notice::LTS $(ver_of "$lts_tag") predates api_spec (< ${API_SPEC_MIN_VERSION}); skipping rolling code-level tracking (Markdown channel still covers it)."
           fi
           [ -n "$preview_ref" ] && diff_tracked preview "$preview_ref" || true
 
@@ -857,9 +763,9 @@ jobs:
           fi
 
           # Render the deterministic structured section for the generic C API issue
-          # (current + LTS rolling channels), used verbatim in the issue body.
+          # (the `current` rolling channel), used verbatim in the issue body.
           {
-            for key in current lts; do
+            for key in current; do
               cf="$RUNNER_TEMP/code-changes/${key}.json"
               [ -f "$cf" ] || continue
               [ "$(jq -r '.hasChanges' "$cf")" = "true" ] || continue
@@ -889,8 +795,6 @@ jobs:
 
           current_version="$(jq -r '.current.version' "$RELEASE_CONTEXT")"
           current_line="$(jq -r '.current.line' "$RELEASE_CONTEXT")"
-          lts_version="$(jq -r '.lts.version' "$RELEASE_CONTEXT")"
-          lts_line="$(jq -r '.lts.line' "$RELEASE_CONTEXT")"
 
           {
             echo "# DuckDB C API change analysis"
@@ -898,7 +802,7 @@ jobs:
             echo "Repository: https://github.com/${DUCKDB_WEB_REPO}"
             echo
             echo "Current DuckDB release: ${current_version} (line ${current_line})"
-            echo "LTS DuckDB release: ${lts_version} (line ${lts_line})"
+            echo "better-duck line: ${LINE} (branch ${LINE_BRANCH})"
             echo
             echo "Monitored documentation channels:"
             jq -r --arg repo "$DUCKDB_WEB_REPO" \
@@ -1199,7 +1103,7 @@ jobs:
             echo '{}' > "$RUNNER_TEMP/api-analysis.json"
           fi
 
-          # The generic C API issue keys off the stable/LTS channels only; the
+          # The generic C API issue keys off the `current` channel only; the
           # `preview` channel is owned by the upcoming-version tracking issue.
           api_fingerprint="$(
             jq -cS 'del(.preview)' "$RUNNER_TEMP/api-hashes.json" |
@@ -1207,12 +1111,12 @@ jobs:
             cut -d' ' -f1
           )"
 
-          marker="duckdb-api-monitor:${api_fingerprint}"
+          marker="duckdb-api-monitor:${LINE}:${api_fingerprint}"
 
           # An already-OPEN generic C API issue is updated in place (body refreshed +
           # a dated comment) rather than skipped, so maintainers see the latest state.
           open_issue="$(
-            gh issue list --state open --label duckdb-api --limit 20 \
+            gh issue list --state open --label duckdb-api --label "duckdb-line:${LINE}" --limit 20 \
               --json number --jq '.[0].number // empty' || true
           )"
 
@@ -1237,6 +1141,7 @@ jobs:
           if [ -z "$title" ]; then
             title="DuckDB C API changes detected upstream"
           fi
+          title="[${LINE}] ${title}"
 
           severity="$(
             jq -r '.severity // "unknown"' \
@@ -1261,18 +1166,12 @@ jobs:
             jq -r '.current.line' "$RELEASE_CONTEXT"
           )"
 
-          lts_version="$(
-            jq -r '.lts.version' "$RELEASE_CONTEXT"
-          )"
-
-          lts_line="$(
-            jq -r '.lts.line' "$RELEASE_CONTEXT"
-          )"
-
           {
             echo "<!-- ${marker} -->"
             echo
             echo "# DuckDB C API changes detected"
+            echo
+            echo "**better-duck line:** \`${LINE}\` — update branch \`${LINE_BRANCH}\`."
             echo
             echo "**Severity:** \`${severity}\`"
             echo
@@ -1283,7 +1182,6 @@ jobs:
             echo "| Channel | Release | Line |"
             echo "|---|---|---|"
             echo "| Current | \`${current_version}\` | \`${current_line}\` |"
-            echo "| LTS | \`${lts_version}\` | \`${lts_line}\` |"
             echo
             echo "## Rust driver assessment"
             echo
@@ -1370,6 +1268,12 @@ jobs:
             >/dev/null 2>&1 || true
 
           gh_write label create \
+            "duckdb-line:${LINE}" \
+            --description "Tracks the better-duck ${LINE} line" \
+            --color "BFD4F2" \
+            >/dev/null 2>&1 || true
+
+          gh_write label create \
             "upstream" \
             --description "Upstream dependency changes" \
             --color "0366D6" \
@@ -1379,6 +1283,7 @@ jobs:
             --title "$title" \
             --body-file "$RUNNER_TEMP/api-issue.md" \
             --label "duckdb-api" \
+            --label "duckdb-line:${LINE}" \
             --label "upstream"
 
       # -----------------------------------------------------------------------
@@ -1387,6 +1292,10 @@ jobs:
 
       - name: Analyze new DuckDB releases with Gemini
         if: env.NEW_RELEASES_JSON != '[]'
+        # The analysis is optional: without it the release issue falls back to deterministic
+        # content. A missing key or a model error must not fail the run (and with it the
+        # state upload, which would re-report the same releases every night).
+        continue-on-error: true
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         shell: bash
@@ -1589,18 +1498,12 @@ jobs:
               jq -r '.current.line' "$RELEASE_CONTEXT"
             )"
 
-            lts_version="$(
-              jq -r '.lts.version' "$RELEASE_CONTEXT"
-            )"
-
-            lts_line="$(
-              jq -r '.lts.line' "$RELEASE_CONTEXT"
-            )"
-
             {
               echo "<!-- ${marker} -->"
               echo
               echo "# DuckDB ${tag} released"
+              echo
+              echo "**better-duck line:** \`${LINE}\` — update branch \`${LINE_BRANCH}\`$([ -n "${PINNED_VERSION:-}" ] && printf ' (currently pinned to DuckDB \`%s\`)' "$PINNED_VERSION")."
               echo
               echo "**Published:** ${published_at}"
               echo
@@ -1633,7 +1536,6 @@ jobs:
               echo "| Channel | Release | Line |"
               echo "|---|---|---|"
               echo "| Current | \`${current_version}\` | \`${current_line}\` |"
-              echo "| LTS | \`${lts_version}\` | \`${lts_line}\` |"
               echo
               echo "## Monitored C API documentation channels"
               echo
@@ -1657,15 +1559,22 @@ jobs:
               >/dev/null 2>&1 || true
 
             gh_write label create \
+              "duckdb-line:${LINE}" \
+              --description "Tracks the better-duck ${LINE} line" \
+              --color "BFD4F2" \
+              >/dev/null 2>&1 || true
+
+            gh_write label create \
               "upstream" \
               --description "Upstream dependency changes" \
               --color "0366D6" \
               >/dev/null 2>&1 || true
 
             gh_write issue create \
-              --title "$title" \
+              --title "[${LINE}] ${title}" \
               --body-file "$RUNNER_TEMP/release-issue.md" \
               --label "duckdb-release" \
+              --label "duckdb-line:${LINE}" \
               --label "upstream"
           done < <(
             jq -c '.[]' "$RUNNER_TEMP/new-releases.json"
@@ -1923,6 +1832,12 @@ jobs:
               >/dev/null 2>&1 || true
 
             gh label create \
+              "duckdb-line:${LINE}" \
+              --description "Tracks the better-duck ${LINE} line" \
+              --color "BFD4F2" \
+              >/dev/null 2>&1 || true
+
+            gh label create \
               "upstream" \
               --description "Upstream dependency changes" \
               --color "0366D6" \
@@ -1933,6 +1848,7 @@ jobs:
                 --title "Track upcoming DuckDB v${preview_line}" \
                 --body-file "$RUNNER_TEMP/preview-issue-body.md" \
                 --label "duckdb-upcoming" \
+                --label "duckdb-line:${LINE}" \
                 --label "upstream" \
                 | sed -nE 's#.*/issues/([0-9]+).*#\1#p'
             )"
@@ -2038,26 +1954,6 @@ jobs:
             jq -r '.current.publishedAt' "$RELEASE_CONTEXT"
           )"
 
-          lts_version="$(
-            jq -r '.lts.version' "$RELEASE_CONTEXT"
-          )"
-
-          lts_tag="$(
-            jq -r '.lts.tag' "$RELEASE_CONTEXT"
-          )"
-
-          lts_line="$(
-            jq -r '.lts.line' "$RELEASE_CONTEXT"
-          )"
-
-          lts_url="$(
-            jq -r '.lts.url' "$RELEASE_CONTEXT"
-          )"
-
-          lts_published="$(
-            jq -r '.lts.publishedAt' "$RELEASE_CONTEXT"
-          )"
-
           # Build the per-channel API state (path + content hash) from the discovered
           # channels and the hashes captured during fetch.
           api_channels="$(
@@ -2080,11 +1976,6 @@ jobs:
             --arg currentLine "$current_line" \
             --arg currentUrl "$current_url" \
             --arg currentPublished "$current_published" \
-            --arg ltsVersion "$lts_version" \
-            --arg ltsTag "$lts_tag" \
-            --arg ltsLine "$lts_line" \
-            --arg ltsUrl "$lts_url" \
-            --arg ltsPublished "$lts_published" \
             --argjson apiChannels "$api_channels" \
             --arg previewLine "${PREVIEW_TRACKED_LINE:-}" \
             --arg previewIssue "${PREVIEW_TRACKED_ISSUE:-}" \
@@ -2107,13 +1998,7 @@ jobs:
               publishedAt: $currentPublished
             } |
 
-            .lts = {
-              version: $ltsVersion,
-              tag: $ltsTag,
-              line: $ltsLine,
-              url: $ltsUrl,
-              publishedAt: $ltsPublished
-            } |
+            del(.lts) |
 
             .api = { channels: $apiChannels } |
 
@@ -2197,7 +2082,7 @@ jobs:
           # run diffs against them. Release-pair surfaces are run-local (compared to
           # the previous tag within the run) and are intentionally not retained.
           mkdir -p "$STATE_ROOT/surfaces"
-          for key in current lts preview; do
+          for key in current preview; do
             if [ -f "$RUNNER_TEMP/surfaces/${key}.json" ]; then
               cp "$RUNNER_TEMP/surfaces/${key}.json" "$STATE_ROOT/surfaces/${key}.json"
             fi
@@ -2218,7 +2103,7 @@ jobs:
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: duckdb-monitor-state
+          name: ${{ env.STATE_ARTIFACT_NAME }}
           path: ${{ env.STATE_ROOT }}/
           if-no-files-found: error
           retention-days: 90
@@ -2235,14 +2120,14 @@ jobs:
           set -Eeuo pipefail
 
           {
-            echo "# DuckDB Upstream Monitor"
+            echo "# DuckDB Upstream Monitor — better-duck ${LINE}"
             echo
             echo "## Release tracking"
             echo
-            echo "- Current: \`$(jq -r '.current.tag' "$RELEASE_CONTEXT")\`"
-            echo "- Current line: \`$(jq -r '.current.line' "$RELEASE_CONTEXT")\`"
-            echo "- LTS: \`$(jq -r '.lts.tag' "$RELEASE_CONTEXT")\`"
-            echo "- LTS line: \`$(jq -r '.lts.line' "$RELEASE_CONTEXT")\`"
+            echo "- better-duck line: \`${LINE}\` (branch \`${LINE_BRANCH}\`)"
+            echo "- Pinned DuckDB on that branch: \`${PINNED_VERSION:-unknown}\`"
+            echo "- Newest upstream release in this line: \`$(jq -r '.current.tag' "$RELEASE_CONTEXT")\`"
+            echo "- Current DuckDB line: \`$(jq -r '.current.line' "$RELEASE_CONTEXT")\`"
             echo
             echo "## API tracking"
             echo
@@ -2266,15 +2151,13 @@ jobs:
                 echo "- Tracking issue: #${PREVIEW_TRACKED_ISSUE}"
               fi
             else
-              echo "- No upcoming preview line ahead of the current line."
+              echo "- No upcoming preview line is tracked for this line."
             fi
             echo
             echo "## Monitored documentation channels"
             echo
             if [ -f "$DOC_CHANNELS" ]; then
               jq -r '.channels[] | "- `\(.path)`"' "$DOC_CHANNELS"
-              echo
-              echo "Omitted archived versions: \`$(jq -rc '.archived | join(", ")' "$DOC_CHANNELS")\`"
             fi
             echo
             echo "## Persistent state"

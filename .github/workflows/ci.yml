@@ -2,9 +2,9 @@ name: Rust CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [v1.5-variegata, v2.0-cyanoptera]
   pull_request:
-    branches: [main, develop]
+    branches: [v1.5-variegata, v2.0-cyanoptera]
   workflow_dispatch:
   workflow_call:
     secrets:
@@ -47,6 +47,8 @@ jobs:
         run: cargo metadata --locked --no-deps --format-version 1 > /dev/null
       - name: Audit DuckDB API capabilities
         run: cargo run --quiet --locked -p xtask -- audit-capabilities
+      - name: Package every crate and check the crates.io size limit
+        run: .github/scripts/package-size-check.sh
       # `docs/current/` upstream is a moving target, so retain the exact
       # reference this run validated against once it advances past the
       # vendored DuckDB version.
@@ -108,7 +110,7 @@ jobs:
           shared-key: linux-stable-deps-v1
           cache-workspace-crates: false
           cache-on-failure: false
-          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
+          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
           # Clippy builds with json+parquet, so it shares the `ext` C config.
@@ -247,7 +249,7 @@ jobs:
         with:
           shared-key: windows-stable-tests-v1
           cache-workspace-crates: false
-          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
+          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
           key-suffix: default
@@ -256,6 +258,12 @@ jobs:
           cargo test --locked -p better-duck-core --verbose
           cargo test --locked -p better-duck-core --features udf --verbose
           cargo test --locked -p better-duck-diesel --verbose
+      # The interrupt-on-drop path hung intermittently on Windows (about 1 run in 6). Run the
+      # single-test stress variant repeatedly, with a hard step timeout so a hang fails the job
+      # instead of consuming the whole job budget.
+      - name: Async drop/interrupt stress
+        timeout-minutes: 20
+        run: cargo test --locked -p better-duck-core --features async --lib dropped_query_future -- --include-ignored --test-threads=1
 
   macos-tests-and-ios-builds:
     name: Tests (macOS) and iOS builds
@@ -269,7 +277,7 @@ jobs:
         with:
           shared-key: macos-stable-ios-v1
           cache-workspace-crates: false
-          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
+          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
           key-suffix: default
@@ -298,7 +306,7 @@ jobs:
         with:
           shared-key: android-stable-v1
           cache-workspace-crates: false
-          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
+          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
           # Default C config, but a distinct target so the aarch64-linux-android `.a`
@@ -328,7 +336,7 @@ jobs:
         with:
           shared-key: linux-msrv-1.96-v1
           cache-workspace-crates: false
-          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
+          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
           key-suffix: default
@@ -359,7 +367,7 @@ jobs:
         with:
           shared-key: linux-plugin-v1
           cache-workspace-crates: false
-          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
+          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
           key-suffix: default
@@ -395,7 +403,7 @@ jobs:
     # Coverage runs ONLY on direct pushes to the long-lived branches — never on pull
     # requests, and never on tag/release runs (the publish workflow `workflow_call`s
     # this file on a tag push, where `github.ref` is `refs/tags/…`, so it's excluded).
-    if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
+    if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -409,7 +417,7 @@ jobs:
         with:
           shared-key: linux-stable-llvm-cov-v1
           cache-workspace-crates: false
-          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
+          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
           # Its own config: llvm-cov instruments the build (distinct rustflags →
@@ -451,7 +459,7 @@ jobs:
           files: lcov.info
           fail_ci_if_error: false
           token: ${{ env.CODECOV_TOKEN }}
-          # The job only runs on main/develop pushes, so this is always the branch name.
+          # The job only runs on line-branch pushes, so this is always the branch name.
           override_branch: ${{ github.ref_name }}
 
   required-checks:
@@ -490,6 +498,6 @@ jobs:
             "$ANDROID_RESULT" "$MSRV_RESULT" "$AUDIT_RESULT"; do
             test "$result" = success
           done
-          # Coverage runs only on main/develop pushes (never on PRs or tag releases),
+          # Coverage runs only on line-branch pushes (never on PRs or tag releases),
           # so it is allowed to be skipped — but must not have failed when it did run.
           test "$COVERAGE_RESULT" = success -o "$COVERAGE_RESULT" = skipped

@@ -55,6 +55,18 @@ better-duck-diesel = "0.1.0-beta.8"
 > `better-duck-macros` is pulled in automatically by the `udf` / `derive` feature flags — you don't
 > depend on it directly.
 
+### Which version do I need?
+
+better-duck follows DuckDB's maintained release lines, and its *major.minor* mirrors the DuckDB line it
+bundles (the patch number is better-duck's own):
+
+| better-duck | Bundled DuckDB | C API | Branch |
+|---|---|---|---|
+| `1.5.x` | 1.5 ("Variegata") | v1 | [`v1.5-variegata`](https://github.com/nimdeveloper/better-duck/tree/v1.5-variegata) |
+| `2.0.x` | 2.0 ("Cyanoptera") | v2 | [`v2.0-cyanoptera`](https://github.com/nimdeveloper/better-duck/tree/v2.0-cyanoptera) (default) |
+
+Fixes land on the 1.5 line first and are cherry-picked forward; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## What sets better-duck apart
 
 Beyond being a safe DuckDB client, better-duck adds capabilities that other Rust DuckDB bindings don't offer. Each is opt-in behind a feature flag, and each is designed to need **no `unsafe` and no manual FFI** on your side.
