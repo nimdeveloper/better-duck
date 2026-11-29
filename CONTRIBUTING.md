@@ -181,6 +181,26 @@ git push origin fix/uuid-edge-case
 
 CI runs on every push to the two line branches and on every PR targeting them.
 
+### Releasing
+
+1. On the line branch, bump `version` in the root `Cargo.toml` (and the matching pins, README
+   snippets and `crates/better-duck-tauri/package.json`), and rename `## [Unreleased]` in
+   `CHANGELOG.md` to `## [<version>] — <date>`.
+2. Merge that PR, then tag the merge commit `v<version>` (`v1.5.N` on `v1.5-variegata`,
+   `v2.N.M` on `v2.0-cyanoptera`) and push the tag.
+3. The **Publish Rust Crate to crates.io** workflow checks that the tag matches the workspace
+   version and sits on its line branch, runs the full CI, publishes every crate that is not on
+   crates.io yet in dependency order (`better-duck-bundled`, `-bundled-icu`, `-sys`, `-macros`,
+   `-core`, `-diesel`, `-tauri`), creates the GitHub release with the published `.crate` files,
+   publishes `@better-duck/tauri` to npm (when `NPM_TOKEN` is set) and attaches SLSA provenance.
+4. If a release fails half-way, fix the cause and run the workflow again on the tag
+   (**Run workflow**, pick the tag, uncheck *dry run*): crates already published are skipped.
+   Running it on a branch, or with *dry run* checked, only validates and packages.
+
+The first time, configure **Trusted Publishing** for each crate on crates.io (repository
+`nimdeveloper/better-duck`, workflow `publish_crate.yml`); until then the workflow falls back to
+the `CARGO_REGISTRY_TOKEN` secret.
+
 ---
 
 ## Commit messages
