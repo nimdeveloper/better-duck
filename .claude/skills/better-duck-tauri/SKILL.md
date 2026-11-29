@@ -46,7 +46,7 @@ Rust (`src-tauri/Cargo.toml` + your builder):
 
 ```toml
 [dependencies]
-better-duck-tauri = { version = "0.1.0-beta.8", features = ["backend-core"] }
+better-duck-tauri = { version = "1.5", features = ["backend-core"] }
 ```
 
 ```rust

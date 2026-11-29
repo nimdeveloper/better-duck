@@ -38,7 +38,7 @@ date/time column support.
 
 ```toml
 [dependencies]
-better-duck-diesel = "0.1.0-beta.8"
+better-duck-diesel = "1.5"
 diesel = "2.3"
 ```
 
@@ -136,7 +136,7 @@ Notes:
 ## Conventions
 
 - Pre-release versions are excluded by Cargo's default match — pin exactly, e.g.
-  `better-duck-diesel = "0.1.0-beta.8"`.
+  `better-duck-diesel = "1.5"`.
 - Always import `diesel::prelude::*`; add `use better_duck_diesel::dsl::*;` only when you need the
   DuckDB-specific SQL.
 - DuckDB-specific column types come from `better_duck_diesel::sql_types::*` (used inside `table!`).

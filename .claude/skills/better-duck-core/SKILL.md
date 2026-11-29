@@ -112,7 +112,7 @@ app.save()?;                                       // flush (also auto-flushes o
 ## Feature flags
 
 `default = ["chrono", "decimal"]`. DuckDB is always compiled in. Pin the exact pre-release version
-(Cargo's default requirement excludes `-beta.N`): `better-duck-core = "0.1.0-beta.8"`.
+(Cargo's default requirement excludes `-beta.N`): `better-duck-core = "1.5"`.
 
 | Feature | Enables |
 |---|---|

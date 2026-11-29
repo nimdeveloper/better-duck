@@ -44,7 +44,7 @@ This skill is the map. Jump to the focused skill for real work:
 ## Feature flags (core)
 
 `default = ["chrono", "decimal"]`. Pre-release versions are excluded by Cargo's default version
-match — pin the exact version (e.g. `better-duck-core = "0.1.0-beta.8"`).
+match — pin the exact version (e.g. `better-duck-core = "1.5"`).
 
 | Feature | What it enables |
 |---|---|
@@ -63,7 +63,7 @@ match — pin the exact version (e.g. `better-duck-core = "0.1.0-beta.8"`).
 
 ```toml
 [dependencies]
-better-duck-core = "0.1.0-beta.8"
+better-duck-core = "1.5"
 ```
 
 ```rust

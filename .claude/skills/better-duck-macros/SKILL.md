@@ -28,7 +28,7 @@ functions** (register plain Rust fns as DuckDB scalar / table / aggregate / cast
 
 ```toml
 [dependencies]
-better-duck-core = { version = "0.1.0-beta.8", features = ["udf", "derive"] }
+better-duck-core = { version = "1.5", features = ["udf", "derive"] }
 ```
 
 For the DuckDB engine semantics these compile against see the **duckdb** skill; for the driver API

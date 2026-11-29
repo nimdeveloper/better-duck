@@ -7,11 +7,11 @@ Rust (`src-tauri/Cargo.toml`) — pick exactly one backend feature:
 ```toml
 [dependencies]
 # default backend-core:
-better-duck-tauri = { version = "0.1.0-beta.8", features = ["backend-core"] }
+better-duck-tauri = { version = "1.5", features = ["backend-core"] }
 # or the Diesel-native backend:
-# better-duck-tauri = { version = "0.1.0-beta.8", default-features = false, features = ["backend-diesel"] }
+# better-duck-tauri = { version = "1.5", default-features = false, features = ["backend-diesel"] }
 # add Arrow IPC output:
-# better-duck-tauri = { version = "0.1.0-beta.8", features = ["backend-core", "arrow"] }
+# better-duck-tauri = { version = "1.5", features = ["backend-core", "arrow"] }
 ```
 
 Pre-release versions are excluded by Cargo's default match — pin the exact pre-release.

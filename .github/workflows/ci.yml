@@ -47,6 +47,8 @@ jobs:
         run: cargo metadata --locked --no-deps --format-version 1 > /dev/null
       - name: Audit DuckDB API capabilities
         run: cargo run --quiet --locked -p xtask -- audit-capabilities
+      - name: Package every crate and check the crates.io size limit
+        run: .github/scripts/package-size-check.sh
       # `docs/current/` upstream is a moving target, so retain the exact
       # reference this run validated against once it advances past the
       # vendored DuckDB version.
@@ -256,6 +258,12 @@ jobs:
           cargo test --locked -p better-duck-core --verbose
           cargo test --locked -p better-duck-core --features udf --verbose
           cargo test --locked -p better-duck-diesel --verbose
+      # The interrupt-on-drop path hung intermittently on Windows (about 1 run in 6). Run the
+      # single-test stress variant repeatedly, with a hard step timeout so a hang fails the job
+      # instead of consuming the whole job budget.
+      - name: Async drop/interrupt stress
+        timeout-minutes: 20
+        run: cargo test --locked -p better-duck-core --features async --lib dropped_query_future -- --include-ignored --test-threads=1
 
   macos-tests-and-ios-builds:
     name: Tests (macOS) and iOS builds

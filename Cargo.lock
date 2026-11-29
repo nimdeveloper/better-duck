@@ -422,15 +422,15 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "better-duck-bundled"
-version = "0.1.0-beta.8"
+version = "1.5.0"
 
 [[package]]
 name = "better-duck-bundled-icu"
-version = "0.1.0-beta.8"
+version = "1.5.0"
 
 [[package]]
 name = "better-duck-core"
-version = "0.1.0-beta.8"
+version = "1.5.0"
 dependencies = [
  "better-duck-macros",
  "better-duck-sys",
@@ -452,7 +452,7 @@ dependencies = [
 
 [[package]]
 name = "better-duck-diesel"
-version = "0.1.0-beta.8"
+version = "1.5.0"
 dependencies = [
  "better-duck-core",
  "chrono",
@@ -465,7 +465,7 @@ dependencies = [
 
 [[package]]
 name = "better-duck-macros"
-version = "0.1.0-beta.8"
+version = "1.5.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -475,7 +475,7 @@ dependencies = [
 
 [[package]]
 name = "better-duck-sys"
-version = "0.1.0-beta.8"
+version = "1.5.0"
 dependencies = [
  "better-duck-bundled",
  "better-duck-bundled-icu",
@@ -488,7 +488,7 @@ dependencies = [
 
 [[package]]
 name = "better-duck-tauri"
-version = "0.1.0-beta.8"
+version = "1.5.0"
 dependencies = [
  "arrow",
  "better-duck-core",
@@ -521,7 +521,7 @@ dependencies = [
  "regex",
  "rustc-hash",
  "shlex",
- "syn 3.0.6",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1128,7 +1128,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.6",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -6083,9 +6083,9 @@ dependencies = [
 
 [[package]]
 name = "yoke-derive"
-version = "0.8.3"
+version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "33811428bee40dbceb6d545e95754741d17a6aef9a4849f0fd62e2ba4f412a78"
+checksum = "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71"
 dependencies = [
  "proc-macro2",
  "quote",

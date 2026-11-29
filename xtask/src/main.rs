@@ -1,7 +1,8 @@
 //! Maintainer tooling for the `better-duck` workspace. Not published.
 //!
 //! `cargo run -p xtask -- upgrade-duckdb --tag v1.5.6` regenerates
-//! `crates/better-duck-sys/vendor/duckdb.tar.gz` and
+//! `crates/better-duck-bundled/archive/duckdb.tar.gz` (plus
+//! `crates/better-duck-bundled-icu/archive/duckdb-icu.tar.gz`) and
 //! `crates/better-duck-sys/src/bindings.rs` from a specific upstream
 //! `duckdb/duckdb` release tag — the *only* place a git checkout of DuckDB's
 //! source ever touches this repo. The clone is ephemeral (a `tempfile`
