@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Changed
 
+- **DuckDB upstream monitor rewritten** (it had failed every night since duckdb-web dropped its
+  `docs/current|lts|preview` directories). It now runs one matrix leg per better-duck line — 1.5
+  (`v1.5-variegata`, 1.5.x releases only) and 2.0 (`v2.0-cyanoptera`, every 2.x release plus the next
+  minor while it is in development) — each with its own state artifact and `duckdb-line:<line>`
+  issue label, reads numbered docs directories, drops the LTS tracking, no longer fails when a
+  document is missing, and treats the Gemini release analysis as optional.
 - Git flow: one long-lived branch per DuckDB line (`v1.5-variegata`, `v2.0-cyanoptera`).
 - Every publishable crate is packaged in CI preflight (`.github/scripts/package-size-check.sh`) and
   checked against crates.io's 10 MiB upload limit.

@@ -1,0 +1,8 @@
+{
+  "line": "2.0",
+  "branch": "v2.0-cyanoptera",
+  "upstream_branch": "v2.0-cyanoptera",
+  "pinned": "1.5.6",
+  "target": "2.0.1",
+  "note": "pinned = DuckDB version this branch currently vendors; the C API v2 migration moves it to target. Read by .github/workflows/duckdb-monitor.yml; bump `pinned` in the same PR as `xtask upgrade-duckdb`."
+}
