@@ -387,7 +387,7 @@ impl Statement<'_> {
         // for it can no longer interrupt a later query.
         self.con.inner().advance_query();
         result_from_duckdb_result(resp, &mut out as *mut duckdb_result)?;
-        Ok(DuckResult::new(out))
+        Ok(DuckResult::new(out).with_prepared_statement_type(meta::statement_type(self.stmt)))
     }
 
     /// Returns the number of parameters in the prepared statement.
@@ -715,7 +715,7 @@ impl CachedStatement {
         // for it can no longer interrupt a later query.
         self._connection.advance_query();
         result_from_duckdb_result(r, &mut out as *mut ffi::duckdb_result)?;
-        Ok(DuckResult::new(out))
+        Ok(DuckResult::new(out).with_prepared_statement_type(meta::statement_type(self.stmt)))
     }
 }
 

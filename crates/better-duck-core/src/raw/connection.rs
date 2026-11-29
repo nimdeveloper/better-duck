@@ -106,6 +106,8 @@ impl RawDatabase {
         c_path: &CStr,
         config: Config,
     ) -> Result<RawDatabase> {
+        #[cfg(not(feature = "loadable-extension"))]
+        crate::ffi::register_static_extensions();
         // SAFETY: `c_path` is a valid null-terminated C string. `db` and `c_err` are valid
         // output pointers. On error we free `c_err` via `duckdb_free`.
         unsafe {

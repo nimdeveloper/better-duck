@@ -1,6 +1,9 @@
 //! RAII builders around the `duckdb_scalar_function`/`duckdb_scalar_function_set` C API.
 
-use std::ffi::{c_void, CStr};
+use std::{
+    ffi::{c_void, CStr},
+    sync::Arc,
+};
 
 use crate::{
     error::{Error, Result},
@@ -15,17 +18,17 @@ use crate::{
         duckdb_scalar_function_get_bind_data, duckdb_scalar_function_get_client_context,
         duckdb_scalar_function_get_extra_info, duckdb_scalar_function_set,
         duckdb_scalar_function_set_bind, duckdb_scalar_function_set_bind_data,
-        duckdb_scalar_function_set_error, duckdb_scalar_function_set_extra_info,
-        duckdb_scalar_function_set_function, duckdb_scalar_function_set_name,
-        duckdb_scalar_function_set_return_type, duckdb_scalar_function_set_special_handling,
-        duckdb_scalar_function_set_varargs, duckdb_scalar_function_set_volatile,
-        duckdb_scalar_function_t, idx_t,
+        duckdb_scalar_function_set_bind_data_copy, duckdb_scalar_function_set_error,
+        duckdb_scalar_function_set_extra_info, duckdb_scalar_function_set_function,
+        duckdb_scalar_function_set_name, duckdb_scalar_function_set_return_type,
+        duckdb_scalar_function_set_special_handling, duckdb_scalar_function_set_varargs,
+        duckdb_scalar_function_set_volatile, duckdb_scalar_function_t, idx_t,
     },
     raw::{client_context::ClientContext, expression::Expression},
 };
 
 use super::super::{
-    callback::{drop_boxed, CallbackErrorSink},
+    callback::{clone_arc, drop_arc, drop_boxed, CallbackErrorSink},
     LogicalType,
 };
 
@@ -318,12 +321,18 @@ impl ScalarBindInfo {
         &self,
         data: T,
     ) {
-        let ptr = Box::into_raw(Box::new(data)).cast::<c_void>();
-        // SAFETY: `self.ptr` is valid; `ptr` was just created by `Box::into_raw::<T>`,
-        // and `drop_boxed::<T>` frees it with the matching type exactly once when
-        // DuckDB drops the bind data. Bind data is read-only and shared, so no copy
-        // callback (`duckdb_scalar_function_set_bind_data_copy`) is needed.
-        unsafe { duckdb_scalar_function_set_bind_data(self.ptr, ptr, Some(drop_boxed::<T>)) };
+        // Shared, read-only data: an `Arc` lets DuckDB's copy callback hand out extra owners
+        // (`Arc::into_raw` points at the `T` itself, so readers still see a plain `*const T`).
+        let ptr = Arc::into_raw(Arc::new(data)).cast_mut().cast::<c_void>();
+        // SAFETY: `self.ptr` is valid; `ptr` was just created by `Arc::into_raw::<T>`.
+        // `drop_arc::<T>` releases one owner per destroy call and `clone_arc::<T>` adds one per
+        // copy, so the data is freed exactly once, after the last owner is dropped. DuckDB
+        // copies bind data when it duplicates the function expression; without the copy
+        // callback the copy would carry a null pointer.
+        unsafe {
+            duckdb_scalar_function_set_bind_data(self.ptr, ptr, Some(drop_arc::<T>));
+            duckdb_scalar_function_set_bind_data_copy(self.ptr, Some(clone_arc::<T>));
+        }
     }
 }
 
