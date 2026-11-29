@@ -1621,12 +1621,16 @@ extensions = ["core_functions", "json", "parquet", "icu"]
 loader = duckdb_checkout / "generated_extension_loader_package_build.cpp"
 loader.unlink(missing_ok=True)
 
-sources = {normalize(s) for s in source_list}
+# DuckDB 2.0's `package_build.py` lists `third_party/jemalloc` (65 C files) unconditionally.
+# We never link DuckDB's jemalloc extension (the host application owns the global allocator,
+# and `cc` compiles with a C++ driver here, which rejects jemalloc's C), and 1.5.x did not
+# list it, so leave it out.
+sources = {normalize(s) for s in source_list if "third_party/jemalloc" not in s}
 # `include_list` isn't run through the `folder_name` convention by
 # `build_package` itself (unlike `source_list`) even though the actual
 # header files live under `target_dir` just like the sources — prefix it
 # the same way by hand so `-I` dirs resolve consistently with `sources`.
-includes = {f"duckdb/{i}" for i in include_list}
+includes = {f"duckdb/{i}" for i in include_list if "jemalloc" not in i}
 
 # A single `build_package` call (rather than one call per extension
 # combination) avoids each call clobbering the previous one's copy of the
