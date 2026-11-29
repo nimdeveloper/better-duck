@@ -175,6 +175,8 @@ pub const DUCKDB_TYPE_DUCKDB_TYPE_TIME_NS: DUCKDB_TYPE = 39;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_GEOMETRY: DUCKDB_TYPE = 40;
 #[doc = "! VARIANT type"]
 pub const DUCKDB_TYPE_DUCKDB_TYPE_VARIANT: DUCKDB_TYPE = 41;
+#[doc = "! duckdb_timestamp (nanoseconds)"]
+pub const DUCKDB_TYPE_DUCKDB_TYPE_TIMESTAMP_TZ_NS: DUCKDB_TYPE = 42;
 #[doc = " An enum over DuckDB's internal types.\n\n history:\n - stable: v0.1.0"]
 pub type DUCKDB_TYPE = ::std::os::raw::c_uint;
 pub const duckdb_pending_state_DUCKDB_PENDING_RESULT_READY: duckdb_pending_state = 0;
@@ -264,7 +266,9 @@ pub const duckdb_error_type_DUCKDB_ERROR_HTTP: duckdb_error_type = 38;
 pub const duckdb_error_type_DUCKDB_ERROR_MISSING_EXTENSION: duckdb_error_type = 39;
 pub const duckdb_error_type_DUCKDB_ERROR_AUTOLOAD: duckdb_error_type = 40;
 pub const duckdb_error_type_DUCKDB_ERROR_SEQUENCE: duckdb_error_type = 41;
+pub const duckdb_error_type_DUCKDB_ERROR_DATA_CORRUPTION: duckdb_error_type = 43;
 pub const duckdb_error_type_DUCKDB_INVALID_CONFIGURATION: duckdb_error_type = 42;
+pub const duckdb_error_type_DUCKDB_ERROR_RESOURCE_IN_USE: duckdb_error_type = 44;
 #[doc = " An enum over DuckDB's different error types.\n\n history:\n - stable: v1.1.0"]
 pub type duckdb_error_type = ::std::os::raw::c_uint;
 pub const duckdb_cast_mode_DUCKDB_CAST_NORMAL: duckdb_cast_mode = 0;
@@ -1607,7 +1611,7 @@ unsafe extern "C" {
     pub fn duckdb_from_date(date: duckdb_date) -> duckdb_date_struct;
 }
 unsafe extern "C" {
-    #[doc = " Re-compose a `duckdb_date` from year, month and date (`duckdb_date_struct`).\n\n history:\n - stable: v0.2.9\n\n @param date The year, month and date stored in a `duckdb_date_struct`.\n @return duckdb_date"]
+    #[doc = " Re-compose a `duckdb_date` from year, month and date (`duckdb_date_struct`).\n\n If the year, month and day do not form a valid date the result will be 0.\n\n history:\n - stable: v0.2.9\n\n @param date The year, month and date stored in a `duckdb_date_struct`.\n @return duckdb_date"]
     pub fn duckdb_to_date(date: duckdb_date_struct) -> duckdb_date;
 }
 unsafe extern "C" {
@@ -1638,7 +1642,7 @@ unsafe extern "C" {
     pub fn duckdb_from_timestamp(ts: duckdb_timestamp) -> duckdb_timestamp_struct;
 }
 unsafe extern "C" {
-    #[doc = " Re-compose a `duckdb_timestamp` from a duckdb_timestamp_struct.\n\n history:\n - stable: v0.2.9\n\n @param ts The de-composed elements in a `duckdb_timestamp_struct`.\n @return duckdb_timestamp"]
+    #[doc = " Re-compose a `duckdb_timestamp` from a duckdb_timestamp_struct.\n\n If the date is not valid or the timestamp is out of range the result will be 0.\n\n history:\n - stable: v0.2.9\n\n @param ts The de-composed elements in a `duckdb_timestamp_struct`.\n @return duckdb_timestamp"]
     pub fn duckdb_to_timestamp(ts: duckdb_timestamp_struct) -> duckdb_timestamp;
 }
 unsafe extern "C" {
@@ -1839,7 +1843,7 @@ unsafe extern "C" {
     pub fn duckdb_appender_error_data(appender: duckdb_appender) -> duckdb_error_data;
 }
 unsafe extern "C" {
-    #[doc = " Flush the appender to the table, forcing the cache of the appender to be cleared. If flushing the data triggers a\n constraint violation or any other error, then all data is invalidated, and this function returns DuckDBError. It is\n not possible to append more values. Call duckdb_appender_error_data to obtain the error data followed by\n duckdb_appender_destroy to destroy the invalidated appender.\n\n history:\n - stable: v0.2.5\n\n @param appender The appender to flush.\n @return duckdb_state"]
+    #[doc = " Flush the appender to the table, forcing the cache of the appender to be cleared. Requires a connection with no open\n result. If flushing the data triggers a constraint violation or any other error, then all data is invalidated, and\n this function returns DuckDBError. It is not possible to append more values. Call duckdb_appender_error_data to\n obtain the error data followed by duckdb_appender_destroy to destroy the invalidated appender.\n\n history:\n - stable: v0.2.5\n\n @param appender The appender to flush.\n @return duckdb_state"]
     pub fn duckdb_appender_flush(appender: duckdb_appender) -> duckdb_state;
 }
 unsafe extern "C" {
@@ -3067,7 +3071,7 @@ unsafe extern "C" {
     ) -> duckdb_state;
 }
 unsafe extern "C" {
-    #[doc = " Closes the pending result and de-allocates all memory allocated for the result.\n\n history:\n - stable: v0.5.0\n\n @param pending_result The pending result to destroy.\n @return void"]
+    #[doc = " Closes the pending result and de-allocates all memory allocated for the result.\n\n Destroying a pending result whose statement has not completed aborts the statement. On autocommit, its writes are\n rolled back. Inside a transaction, a statement that may write invalidates the transaction, and a read-only statement\n just stops. Until the statement has completed, preparing or running another statement on the connection fails with\n `DUCKDB_ERROR_RESOURCE_IN_USE` and leaves it untouched. `duckdb_pending_execution_is_finished` reporting true does\n not mean that the statement completed. To make sure a statement takes effect, complete it before destroying the\n pending result: call `duckdb_execute_pending`, and fetch a streaming result until `duckdb_fetch_chunk` returns NULL.\n A NULL chunk is also returned on an error, so check `duckdb_result_error` afterwards.\n\n history:\n - stable: v0.5.0\n\n @param pending_result The pending result to destroy.\n @return void"]
     pub fn duckdb_destroy_pending(pending_result: *mut duckdb_pending_result);
 }
 unsafe extern "C" {
@@ -3437,7 +3441,7 @@ unsafe extern "C" {
     ) -> duckdb_state;
 }
 unsafe extern "C" {
-    #[doc = " Closes the result and de-allocates all memory allocated for that result.\n\n history:\n - stable: v0.1.0\n\n @param result The result to destroy.\n @return void"]
+    #[doc = " Closes the result and de-allocates all memory allocated for that result.\n\n Destroying a streaming result whose statement has not completed aborts the statement. On autocommit, its writes are\n rolled back. Inside a transaction, a statement that may write invalidates the transaction, and a read-only statement\n just stops. Until the statement has completed, preparing or running another statement on the connection fails with\n `DUCKDB_ERROR_RESOURCE_IN_USE` and leaves it untouched. To make sure the statement takes effect, complete it by\n fetching until `duckdb_fetch_chunk` returns NULL before destroying the result. A NULL chunk is also returned on an\n error, so check `duckdb_result_error` afterwards.\n\n history:\n - stable: v0.1.0\n\n @param result The result to destroy.\n @return void"]
     pub fn duckdb_destroy_result(result: *mut duckdb_result);
 }
 unsafe extern "C" {
@@ -4248,6 +4252,10 @@ unsafe extern "C" {
     pub fn duckdb_create_timestamp_tz(input: duckdb_timestamp) -> duckdb_value;
 }
 unsafe extern "C" {
+    #[doc = " Creates a TIMESTAMP_TZ_NS value from a duckdb_timestamp_ns\n\n history:\n - unstable: v1.5.4\n - stable: v1.5.6\n\n @param input The duckdb_timestamp_ns value\n @return duckdb_value"]
+    pub fn duckdb_create_timestamp_tz_ns(input: duckdb_timestamp_ns) -> duckdb_value;
+}
+unsafe extern "C" {
     #[doc = " Creates a TIMESTAMP_S value from a duckdb_timestamp_s\n\n history:\n - stable: v1.2.0\n\n @param input The duckdb_timestamp_s value\n @return duckdb_value"]
     pub fn duckdb_create_timestamp_s(input: duckdb_timestamp_s) -> duckdb_value;
 }
@@ -4361,6 +4369,10 @@ unsafe extern "C" {
 unsafe extern "C" {
     #[doc = " Returns the TIMESTAMP_TZ value of the given value.\n\n history:\n - stable: v1.2.0\n\n @param val A duckdb_value containing a TIMESTAMP_TZ\n @return duckdb_timestamp"]
     pub fn duckdb_get_timestamp_tz(val: duckdb_value) -> duckdb_timestamp;
+}
+unsafe extern "C" {
+    #[doc = " Returns the TIMESTAMP_TZ_NS value of the given value.\n\n history:\n - unstable: v1.5.4\n - stable: v1.5.6\n\n @param val A duckdb_value containing a TIMESTAMP_TZ_NS\n @return duckdb_timestamp_ns"]
+    pub fn duckdb_get_timestamp_tz_ns(val: duckdb_value) -> duckdb_timestamp_ns;
 }
 unsafe extern "C" {
     #[doc = " Returns the duckdb_timestamp_s value of the given value.\n\n history:\n - stable: v1.2.0\n\n @param val A duckdb_value containing a TIMESTAMP_S\n @return duckdb_timestamp_s"]

@@ -35,7 +35,18 @@ mod bindings;
 pub use bindings::*;
 pub use error::{DuckDBError, DuckDBSuccess, Error};
 
+/// DuckDB **C API v2** (`duckdb_v2_*`), generated from DuckDB's `duckdb_v2.h`
+/// by `cargo run -p xtask -- upgrade-duckdb --tag <tag> --v2-bindings`.
+///
+/// Nearly all of this surface is DuckDB's *unstable* API: it may change shape between DuckDB
+/// patch releases, so this crate pins the exact vendored DuckDB version (see
+/// [`DUCKDB_VENDORED_VERSION`]) and a bump must re-verify every function in use. The
+/// deprecated surface is not bound. Linked mode only: loadable extensions do not use it yet.
+#[cfg(not(feature = "loadable-extension"))]
+#[path = "bindings_v2.rs"]
+pub mod v2;
+
 /// The upstream DuckDB release tag this crate's vendored source and bindings
-/// were generated from (e.g. `"v1.5.6"`), set by `build.rs` from the vendored
+/// were generated from (e.g. `"v2.0.1"`), set by `build.rs` from the vendored
 /// archive's own `manifest.json`.
 pub const DUCKDB_VENDORED_VERSION: &str = env!("DUCKDB_VENDORED_VERSION");

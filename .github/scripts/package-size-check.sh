@@ -19,9 +19,20 @@ args=()
 for c in "${CRATES[@]}"; do args+=(-p "$c"); done
 cargo package "${args[@]}" --no-verify --allow-dirty --locked
 
+# Look where cargo actually wrote the packages (honours CARGO_TARGET_DIR) and only at the
+# version just packaged, never at stale files from an earlier run.
+meta="$(cargo metadata --no-deps --format-version 1)"
+target_dir="$(jq -r '.target_directory' <<<"$meta")"
+version="$(jq -r '.packages[] | select(.name == "better-duck-core") | .version' <<<"$meta")"
+
 status=0
 for c in "${CRATES[@]}"; do
-  f=$(ls target/package/"$c"-*.crate | head -n1)
+  f="$target_dir/package/$c-$version.crate"
+  if [ ! -f "$f" ]; then
+    echo "::error::expected $f was not produced by cargo package"
+    status=1
+    continue
+  fi
   size=$(stat -c %s "$f")
   printf '%-26s %9d bytes (%s)\n' "$c" "$size" "$(basename "$f")"
   if [ "$size" -ge "$LIMIT_BYTES" ]; then
