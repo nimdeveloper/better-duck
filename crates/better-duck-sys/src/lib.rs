@@ -12,6 +12,9 @@
 //! root) for the maintainer-only regeneration process.
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals)]
 #![allow(missing_docs, clippy::missing_safety_doc, clippy::undocumented_unsafe_blocks)]
+// DuckDB 1.5.6's generated header collapses some C doc fences onto one line
+// ("```c int32_t *data = ..."), which rustdoc reads as invalid code-block attributes.
+#![allow(rustdoc::invalid_codeblock_attributes)]
 
 // Default (linked) mode: DuckDB is compiled into this crate and every `duckdb_*` is a
 // direct `extern "C"` symbol.
