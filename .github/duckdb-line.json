@@ -1,0 +1,7 @@
+{
+  "line": "1.5",
+  "branch": "v1.5-variegata",
+  "upstream_branch": "v1.5-variegata",
+  "pinned": "1.5.6",
+  "note": "pinned = DuckDB version this branch vendors. Read by .github/workflows/duckdb-monitor.yml; bump it in the same PR as `xtask upgrade-duckdb`."
+}

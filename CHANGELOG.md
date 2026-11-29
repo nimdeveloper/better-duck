@@ -44,6 +44,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `.cargo/audit.toml` records the accepted informational advisories (unmaintained `chrono`,
   `chrono-tz`, `proc-macro-error`; unsound `glib` 0.18 via Tauri) with reasons; the audit reports
   no vulnerabilities. Updated the yanked `yoke-derive` (0.8.3 → 0.8.4) in the lockfile.
+- **DuckDB upstream monitor rewritten** (it had failed every night since duckdb-web dropped its
+  `docs/current|lts|preview` directories). It now runs one matrix leg per better-duck line — 1.5
+  (`v1.5-variegata`, 1.5.x releases only) and 2.0 (`v2.0-cyanoptera`, every 2.x release plus the next
+  minor while it is in development) — each with its own state artifact and `duckdb-line:<line>`
+  issue label, reads numbered docs directories, drops the LTS tracking, no longer fails when a
+  document is missing, and treats the Gemini release analysis as optional.
+- Git flow: one long-lived branch per DuckDB line (`v1.5-variegata`, `v2.0-cyanoptera`).
+- **Publish workflow reworked.** It now validates the tag against the workspace version and its line
+  branch before any CI, publishes all seven crates (`better-duck-tauri` was missing) with one
+  dependency-ordered `cargo publish`, skips crates already on crates.io so a failed release can be
+  resumed, supports crates.io Trusted Publishing (falling back to `CARGO_REGISTRY_TOKEN`), attaches the
+  published `.crate` files to the GitHub release, computes SLSA provenance over all of them (it
+  covered only `better-duck-core`, from a locally re-packaged copy), optionally publishes
+  `@better-duck/tauri` to npm, and adds a dry-run `workflow_dispatch`. Alpha and rc tags are accepted.
 - `better-duck-sys` ships its own README on crates.io; `better-duck-tauri` no longer packages its
   npm lockfile.
 
