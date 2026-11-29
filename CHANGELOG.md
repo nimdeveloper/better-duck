@@ -9,6 +9,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### `better-duck-sys`
+
+#### Changed
+
+- **The bundled DuckDB C++ sources moved out of `better-duck-sys` into two new companion crates,
+  `better-duck-bundled` (core, `core_functions`, JSON, Parquet) and `better-duck-bundled-icu` (ICU).**
+  The single `vendor/duckdb.tar.gz` had grown to 10.5 MiB packaged, over crates.io's 10 MiB
+  per-crate limit, so `better-duck-sys` could no longer be published. Each crate is now well under
+  it (`better-duck-sys` is bindings and `build.rs` only). `better-duck-sys` build-depends on them;
+  `better-duck-bundled-icu` is only fetched when the `icu` feature is enabled, so builds that don't
+  use ICU download about 5 MB less. No public API or feature flag changes — they are an
+  implementation detail, not meant to be depended on directly.
+- `xtask upgrade-duckdb` now emits both archives, with reproducible (fixed-mtime) tar entries.
+- The three crates must be published in lockstep, sources first (the publish workflow does this).
+- **Bundled DuckDB updated from v1.5.5 to v1.5.6** (#63). The 1.5.6 C header was regenerated from a
+  new API spec (new version/deprecation/unstable gating macros, reordered declarations), but the
+  exported C API is unchanged: the same 546 functions and type definitions bind identically, and the
+  only addition to `bindings.rs` is five `DUCKDB_API_*` version/surface constants. No Rust API
+  changes. The capability ledger (403 retained C API methods) was re-audited against the 1.5.6 docs
+  and still reconciles.
+
+### Security
+
+- Resolved RUSTSEC-2026-0386 (`tokio` → 1.54.1), RUSTSEC-2026-0594 (`cookie` → 0.18.3),
+  RUSTSEC-2026-0592 (`url` → 2.5.9), RUSTSEC-2026-0486 (`rustix` → 1.1.6) and RUSTSEC-2026-0442
+  (`arrow-data` → 60.2.0) by updating transitive dependencies in `Cargo.lock`. No code changes:
+  `better-duck` does not use `tokio::io::unix::AsyncFd`, and the others are reached only through
+  `better-duck-tauri`'s dependencies (`tauri`, `arrow`). (#73–#77)
+
 ## [0.1.0-beta.8] — 2026-10-11
 
 ### `better-duck-core`

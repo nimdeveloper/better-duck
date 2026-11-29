@@ -38,7 +38,9 @@ jobs:
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
-  # Publish first. `better-duck-core`/`-diesel` depend on the internal
+  # Publish first. `better-duck-sys` build-depends on the `better-duck-bundled`
+  # source crates (they exist to keep each crate under crates.io's size limit),
+  # and `better-duck-core`/`-diesel` depend on the internal
   # `better-duck-sys` by the release version, so nothing downstream can even be
   # *packaged* until sys is on the crates.io index. That rules out a pre-publish
   # digest of core — so we publish in topological order here, then digest the
@@ -65,14 +67,15 @@ jobs:
           # cargo reads the registry token from CARGO_REGISTRY_TOKEN, so we avoid
           # the deprecated `cargo login <token>` step and `cargo publish --token`.
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-          # Explicit topological order: better-duck-core depends on both
+          # Explicit topological order: better-duck-sys build-depends on the two
+          # better-duck-bundled* source crates, better-duck-core depends on both
           # better-duck-sys and better-duck-macros, and better-duck-diesel
           # depends on better-duck-core. `cargo metadata` returns packages
           # alphabetically (core, diesel, macros, sys), which is the wrong
           # order — publishing core first would fail because crates.io rejects a
           # manifest whose dependency isn't in the index yet, and --no-verify
           # does not skip that check (it only skips the local build).
-          CRATES_TO_PUBLISH: "better-duck-sys better-duck-macros better-duck-core better-duck-diesel"
+          CRATES_TO_PUBLISH: "better-duck-bundled better-duck-bundled-icu better-duck-sys better-duck-macros better-duck-core better-duck-diesel"
         run: |
           for CRATE in $CRATES_TO_PUBLISH; do
             echo "Publishing $CRATE..."

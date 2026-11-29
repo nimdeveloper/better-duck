@@ -62,14 +62,14 @@ conn.execute_batch("LOAD 'path/to/better_duck_example.duckdb_extension'")?;
 If the host's C extension API is older, `get_api` returns null, the entrypoint returns
 `false`, and DuckDB reports the mismatch. The host must also be a DuckDB whose extension
 API matches the vendored `duckdb_extension.h` these bindings were generated from
-(currently v1.5.5).
+(currently v1.5.6).
 
 ## Regenerating the loadable bindings (maintainers)
 
 Needs libclang (`LIBCLANG_PATH`, plus that directory on `PATH` on Windows):
 
 ```bash
-cargo run -p xtask -- upgrade-duckdb v1.5.5 --skip-bindings --loadable-bindings
+cargo run -p xtask -- upgrade-duckdb --tag v1.5.6 --skip-bindings --loadable-bindings
 cargo run -p xtask -- gen-loadable-wrappers
 ```
 

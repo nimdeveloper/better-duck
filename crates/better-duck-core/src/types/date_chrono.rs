@@ -36,8 +36,8 @@ use crate::ffi::{
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Utc};
 
 /*
-* Simple scalar types
-*/
+ * Simple scalar types
+ */
 
 impl DuckDialect<duckdb_interval> for Duration {
     fn from_duck(value: duckdb_interval) -> Result<Self, DuckDBConversionError> {

@@ -171,6 +171,14 @@ pub(crate) struct ConnectionInner {
     /// [`interrupt`](QueryControl::interrupt) is a no-op once the generation has
     /// moved on, so a delayed cancellation can never interrupt a *later* query.
     generation: AtomicU64,
+    /// Serializes "check generation, then signal DuckDB" in
+    /// [`QueryControl::interrupt`] against [`ConnectionInner::advance_query`].
+    ///
+    /// Without it an interrupt could pass the generation check, the query could
+    /// finish and advance, and the late `duckdb_interrupt` would then land on the
+    /// *next* query. Held only for an atomic load/store and one flag-setting FFI
+    /// call, so it never blocks behind a running query.
+    interrupt_gate: std::sync::Mutex<()>,
 }
 
 impl ConnectionInner {
@@ -190,7 +198,12 @@ impl ConnectionInner {
             unsafe { duckdb_disconnect(&mut con) };
             return Err(Error::DuckDBFailure(FFIError::new(r), Some("connect error".to_owned())));
         }
-        Ok(Arc::new(ConnectionInner { con, db, generation: AtomicU64::new(0) }))
+        Ok(Arc::new(ConnectionInner {
+            con,
+            db,
+            generation: AtomicU64::new(0),
+            interrupt_gate: std::sync::Mutex::new(()),
+        }))
     }
 
     /// Returns the raw connection handle.
@@ -214,6 +227,7 @@ impl ConnectionInner {
     /// Called at the end of every query/statement execution.
     #[inline]
     pub(crate) fn advance_query(&self) {
+        let _gate = self.interrupt_gate.lock().unwrap_or_else(|e| e.into_inner());
         self.generation.fetch_add(1, Ordering::AcqRel);
     }
 
@@ -312,6 +326,9 @@ impl QueryControl {
     /// advanced). Returns `true` if the interrupt was actually signalled to
     /// DuckDB, `false` if it was skipped as stale.
     pub fn interrupt(&self) -> bool {
+        // Hold the gate across the check *and* the FFI call so `advance_query`
+        // cannot slip in between and let this interrupt hit a later query.
+        let _gate = self.inner.interrupt_gate.lock().unwrap_or_else(|e| e.into_inner());
         if self.inner.generation() != self.generation {
             return false;
         }
