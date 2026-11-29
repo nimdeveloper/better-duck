@@ -5,9 +5,12 @@ version: 2
 # standalone example crates out of the dependency graph — so `examples/` is
 # intentionally NOT scanned. Do not add an `examples/**` directory here: those are
 # demo crates, not published, and shouldn't generate dependency PRs.
+#
+# Both maintained lines (see CONTRIBUTING.md "Git flow") get their own update PRs.
 updates:
   - package-ecosystem: cargo
     directory: "/"
+    target-branch: v1.5-variegata
     schedule:
       interval: weekly
       day: monday
@@ -17,6 +20,28 @@ updates:
 
   - package-ecosystem: github-actions
     directory: "/"
+    target-branch: v1.5-variegata
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - ci
+
+  - package-ecosystem: cargo
+    directory: "/"
+    target-branch: v2.0-cyanoptera
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: v2.0-cyanoptera
     schedule:
       interval: weekly
       day: monday

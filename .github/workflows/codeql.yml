@@ -2,9 +2,9 @@ name: CodeQL
 
 on:
   push:
-    branches: ["main"]
+    branches: ["v1.5-variegata", "v2.0-cyanoptera"]
   pull_request:
-    branches: ["main"]
+    branches: ["v1.5-variegata", "v2.0-cyanoptera"]
   schedule:
     - cron: "42 18 * * 0"
 
