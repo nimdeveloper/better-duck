@@ -151,20 +151,35 @@ better-duck/
 
 ## Git flow
 
-- **`main`** — stable, released code. Only maintainers merge here.
-- **`develop`** — integration branch. All PRs target `develop`.
-- **feature branches** — branch off `develop`, name them `feat/short-description` or `fix/short-description`.
+better-duck follows DuckDB's two maintained release lines. Each line has a long-lived branch
+named after the upstream DuckDB branch it tracks:
+
+| Branch | DuckDB line | better-duck versions | Notes |
+|---|---|---|---|
+| **`v1.5-variegata`** | 1.5 (C API v1) | `1.5.x` | maintenance of the 1.5 line |
+| **`v2.0-cyanoptera`** | 2.0 (C API v2) | `2.0.x` | default branch; active development |
+
+There is no `main` or `develop` branch. Crate versions mirror DuckDB's *major.minor*; the patch
+number is ours and is independent of DuckDB's patch number.
+
+- **Feature / fix branches** — branch off the line you are changing and name them
+  `feat/short-description` or `fix/short-description`. Open the PR against that line branch.
+- **Fixes that apply to both lines** land on the *oldest* affected line first (`v1.5-variegata`),
+  then are cherry-picked forward with `git cherry-pick -x <sha>` into a PR against
+  `v2.0-cyanoptera`.
+- **Line-specific work** (for example the C API v2 migration) targets only its own line.
+- **Releases** are tags cut from the line branch: `v1.5.N` on `v1.5-variegata`,
+  `v2.N.M` on `v2.0-cyanoptera` (pre-releases use `-alpha.N`, `-beta.N` or `-rc.N`).
 
 ```sh
-git checkout develop
-git pull origin develop
-git checkout -b feat/uuid-type
+git fetch origin
+git checkout -b fix/uuid-edge-case origin/v1.5-variegata
 # ... do your work ...
-git push origin feat/uuid-type
-# open a PR targeting develop
+git push origin fix/uuid-edge-case
+# open a PR targeting v1.5-variegata, then cherry-pick it to v2.0-cyanoptera
 ```
 
-CI runs on every push to `main` and `develop`, and on every PR targeting those branches.
+CI runs on every push to the two line branches and on every PR targeting them.
 
 ---
 
