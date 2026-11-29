@@ -1,10 +1,28 @@
 name: Publish Rust Crate to crates.io
 
+# Releases are cut from a line branch (see CONTRIBUTING.md "Git flow"):
+#   v1.5.N  on v1.5-variegata    (better-duck 1.5.x, DuckDB 1.5, C API v1)
+#   v2.N.M  on v2.0-cyanoptera   (better-duck 2.x,   DuckDB 2.x, C API v2)
+# Pushing the tag publishes. Running this workflow by hand (workflow_dispatch):
+#   * on a branch, or with `dry_run` checked: validates and packages, publishes nothing;
+#   * on a TAG with `dry_run` unchecked: publishes whatever is still missing, so a release that
+#     failed half-way can simply be resumed (crates already on crates.io are skipped).
 on:
   push:
     tags:
-      - "v[0-9]+.[0-9]+.[0-9]+" # Stable releases (e.g., v1.0.0)
-      - "v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+" # Beta releases (e.g., v1.0.0-beta.1)
+      - "v[0-9]+.[0-9]+.[0-9]+" # Stable (e.g. v1.5.0, v2.0.0)
+      - "v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: >-
+          Validate and package only; publish nothing. Uncheck on a tag ref to publish or resume
+          a partially published release.
+        required: false
+        default: true
+        type: boolean
 
 # This workflow calls two reusable workflows whose nested jobs need scopes
 # beyond a plain `contents: read`. A reusable workflow can only receive scopes
@@ -14,8 +32,8 @@ on:
 # the union of everything any called workflow needs:
 #   * ci.yml's `audit` job  -> checks / issues / pull-requests: write
 #   * SLSA generic generator -> actions: read, id-token: write, contents: write
-# The actual compute jobs below (create_crate_artifact, publish) narrow
-# themselves back down to least privilege with their own `permissions:` blocks.
+# The actual compute jobs below narrow themselves back down to least privilege
+# with their own `permissions:` blocks.
 permissions:
   contents: write
   actions: read
@@ -30,112 +48,239 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # All publishable crates, in dependency order (informational: cargo orders a multi-package
+  # publish itself). better-duck-sys build-depends on the two better-duck-bundled* source
+  # crates; core depends on sys and macros; diesel on core; tauri on core and diesel.
+  CRATES: >-
+    better-duck-bundled better-duck-bundled-icu better-duck-sys better-duck-macros
+    better-duck-core better-duck-diesel better-duck-tauri
 
 jobs:
+  # Cheap checks first, so a mistake fails in a minute instead of after the full CI run.
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      prerelease: ${{ steps.release.outputs.prerelease }}
+      publish: ${{ steps.release.outputs.publish }}
+      to_publish: ${{ steps.published.outputs.to_publish }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history + all branches: the tag commit must be shown to be on its line branch.
+          fetch-depth: 0
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+
+      - name: Resolve and validate the release
+        id: release
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          set -euo pipefail
+
+          meta="$(cargo metadata --no-deps --format-version 1)"
+          VERSION="$(jq -r '.packages[] | select(.name == "better-duck-core") | .version' <<<"$meta")"
+
+          # Every publishable crate must carry the same version (the workspace version).
+          for c in $CRATES; do
+            v="$(jq -r --arg c "$c" '.packages[] | select(.name == $c) | .version' <<<"$meta")"
+            if [ "$v" != "$VERSION" ]; then
+              echo "::error::$c is at $v but better-duck-core is at $VERSION."
+              exit 1
+            fi
+          done
+
+          PRERELEASE=false
+          case "$VERSION" in *-*) PRERELEASE=true ;; esac
+
+          PUBLISH=false
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match the workspace version v$VERSION."
+              exit 1
+            fi
+
+            # The tag's commit must be on the branch of the line it releases.
+            case "${VERSION%%.*}" in
+              1) line_branch=v1.5-variegata ;;
+              2) line_branch=v2.0-cyanoptera ;;
+              *) echo "::error::No line branch is defined for major version ${VERSION%%.*}."; exit 1 ;;
+            esac
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$line_branch"; then
+              echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on origin/$line_branch."
+              exit 1
+            fi
+
+            # A release needs a changelog section (it becomes the GitHub release notes).
+            if ! grep -qF "## [$VERSION]" CHANGELOG.md; then
+              echo "::error::CHANGELOG.md has no '## [$VERSION]' section."
+              exit 1
+            fi
+
+            if [ "$DRY_RUN" != "true" ]; then
+              PUBLISH=true
+            fi
+          else
+            echo "::notice::Not a tag ref ($GITHUB_REF); nothing will be published."
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "Release $VERSION (prerelease=$PRERELEASE, publish=$PUBLISH)"
+
+      # crates.io rejects re-publishing a version, so a retry after a partial failure must skip
+      # the crates that already went out.
+      - name: List crates not yet on crates.io
+        id: published
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          to_publish=""
+          for c in $CRATES; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' \
+              -A 'better-duck-release (https://github.com/nimdeveloper/better-duck)' \
+              "https://crates.io/api/v1/crates/$c/$VERSION")"
+            case "$code" in
+              200) echo "$c $VERSION is already published; skipping." ;;
+              404) to_publish="$to_publish $c" ;;
+              *) echo "::error::Unexpected HTTP $code from crates.io for $c $VERSION."; exit 1 ;;
+            esac
+          done
+          to_publish="${to_publish# }"
+          echo "to_publish=$to_publish" >> "$GITHUB_OUTPUT"
+          echo "To publish: ${to_publish:-<nothing>}"
+
   # Validate the exact tag commit before any irreversible crates.io operation.
   verify:
+    needs: prepare
     uses: ./.github/workflows/ci.yml
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
-  # Publish first. `better-duck-sys` build-depends on the `better-duck-bundled`
-  # source crates (they exist to keep each crate under crates.io's size limit),
-  # and `better-duck-core`/`-diesel` depend on the internal
-  # `better-duck-sys` by the release version, so nothing downstream can even be
-  # *packaged* until sys is on the crates.io index. That rules out a pre-publish
-  # digest of core — so we publish in topological order here, then digest the
-  # (now resolvable) core crate for SLSA in create_crate_artifact below. The
-  # `verify` job runs the full CI suite before this, gating the release.
+  # Publish every missing crate with ONE `cargo publish`: cargo orders the packages
+  # topologically, resolves not-yet-published workspace dependencies from the
+  # packages it has just uploaded, and waits for each to appear in the index before the next.
+  # Without `publish=true` (a dry run, or a non-tag ref) it runs `--dry-run`, which performs
+  # the same packaging and ordering and uploads nothing.
   publish:
+    needs: [prepare, verify]
+    if: needs.prepare.outputs.to_publish != ''
     runs-on: ubuntu-latest
-    needs: verify
+    timeout-minutes: 60
     permissions:
       id-token: write
       contents: read
+    env:
+      TO_PUBLISH: ${{ needs.prepare.outputs.to_publish }}
+      PUBLISH: ${{ needs.prepare.outputs.publish }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
 
       - name: Confirm clean working tree
         run: git diff --exit-code
 
+      # Trusted Publishing: exchanges this job's OIDC token for a short-lived crates.io token.
+      # Configure each crate's "Trusted Publishing" on crates.io (repository
+      # nimdeveloper/better-duck, workflow publish_crate.yml). Until then it fails softly and
+      # the long-lived CARGO_REGISTRY_TOKEN secret below is used instead.
+      - name: Authenticate to crates.io (Trusted Publishing)
+        id: auth
+        if: ${{ env.PUBLISH == 'true' }}
+        continue-on-error: true
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
       - name: Publish crates to crates.io
         env:
-          # cargo reads the registry token from CARGO_REGISTRY_TOKEN, so we avoid
-          # the deprecated `cargo login <token>` step and `cargo publish --token`.
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-          # Explicit topological order: better-duck-sys build-depends on the two
-          # better-duck-bundled* source crates, better-duck-core depends on both
-          # better-duck-sys and better-duck-macros, and better-duck-diesel
-          # depends on better-duck-core. `cargo metadata` returns packages
-          # alphabetically (core, diesel, macros, sys), which is the wrong
-          # order — publishing core first would fail because crates.io rejects a
-          # manifest whose dependency isn't in the index yet, and --no-verify
-          # does not skip that check (it only skips the local build).
-          CRATES_TO_PUBLISH: "better-duck-bundled better-duck-bundled-icu better-duck-sys better-duck-macros better-duck-core better-duck-diesel"
+          # cargo reads the registry token from CARGO_REGISTRY_TOKEN.
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          for CRATE in $CRATES_TO_PUBLISH; do
-            echo "Publishing $CRATE..."
-            cargo publish -p "$CRATE" --no-verify
-            echo "$CRATE published."
-            # Index propagation routinely exceeds a few seconds; the next crate
-            # in the loop may depend on this one and needs it resolvable.
-            sleep 30
-          done
-        shell: bash
+          set -euo pipefail
+          args=()
+          for c in $TO_PUBLISH; do args+=(-p "$c"); done
+          if [ "$PUBLISH" = "true" ]; then
+            cargo publish "${args[@]}" --no-verify --locked
+          else
+            echo "::notice::Dry run: packaging and ordering only, nothing is uploaded."
+            cargo publish "${args[@]}" --no-verify --locked --dry-run
+          fi
 
-  # Package the published core crate and compute its SLSA subjects (base64 of
-  # sha256sum output). Runs after publish so its better-duck-sys/-macros
-  # dependencies resolve from the index (see the note on the publish job).
-  create_crate_artifact:
-    needs: publish
+  # Download the .crate files exactly as crates.io serves them and compute their SLSA subjects
+  # (base64 of `sha256sum` output). Attesting what was actually published is stronger than
+  # re-packaging locally, which can differ byte-for-byte.
+  collect_crates:
+    needs: [prepare, publish]
+    # `publish` is skipped when nothing was missing (a pure re-run); the files still exist.
+    if: ${{ !cancelled() && needs.prepare.outputs.publish == 'true' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
     runs-on: ubuntu-latest
-    # Pure build/inspection job: narrow back down from the broad top-level ceiling.
+    timeout-minutes: 20
     permissions:
       contents: read
     outputs:
       base64_subjects: ${{ steps.subjects.outputs.base64_subjects }}
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Package crate (for digest)
-        # sys/macros are on the index now (published above), so core resolves.
-        run: cargo package -p better-duck-core --no-verify
-        working-directory: .
+      - name: Download the published .crate files
+        run: |
+          set -euo pipefail
+          mkdir -p crates
+          for c in $CRATES; do
+            f="$c-$VERSION.crate"
+            ok=false
+            # The CDN can lag the index by a short while after a publish.
+            for attempt in 1 2 3 4 5 6 7 8; do
+              if curl -fsSL -A 'better-duck-release (https://github.com/nimdeveloper/better-duck)' \
+                   -o "crates/$f" "https://static.crates.io/crates/$c/$f"; then
+                ok=true
+                break
+              fi
+              echo "Waiting for $f on the CDN (attempt $attempt)..."
+              sleep 15
+            done
+            if [ "$ok" != "true" ]; then
+              echo "::error::Could not download $f from crates.io."
+              exit 1
+            fi
+          done
+          ls -l crates
 
       - name: Compute base64 subjects for SLSA
         id: subjects
         run: |
           set -euo pipefail
-          CRATE_FILE=$(find target/package -name "better-duck-core-*.crate" | head -n 1)
-          if [ -z "$CRATE_FILE" ]; then
-            echo "Error: better-duck-core .crate file not found in target/package/." >&2
-            exit 1
-          fi
-          # The SLSA generator's `base64-subjects` input is base64(sha256sum output),
-          # i.e. base64 of one or more "<64-hex>  <name>" lines. A raw digest string
-          # (or one carrying a `sha256:` prefix) is not valid and makes the generator's
-          # final step fail. Emit the canonical form, using the bare filename as the
-          # subject name so it matches the uploaded `.crate` asset.
-          SUBJECTS=$(cd "$(dirname "$CRATE_FILE")" && sha256sum "$(basename "$CRATE_FILE")")
-          echo "Subjects: $SUBJECTS"
-          echo "base64_subjects=$(printf '%s' "$SUBJECTS" | base64 -w0)" >> "$GITHUB_OUTPUT"
-        shell: bash
+          # The generator's `base64-subjects` input is base64(sha256sum output): lines of
+          # "<64-hex>  <name>". A bare digest (or a `sha256:` prefix) is invalid. The bare
+          # filename is the subject name, matching the .crate attached to the GitHub release.
+          SUBJECTS="$(cd crates && sha256sum ./*.crate | sed 's#  \./#  #')"
+          echo "$SUBJECTS"
+          echo "base64_subjects=$(printf '%s\n' "$SUBJECTS" | base64 -w0)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload .crate files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crates
+          path: crates/*.crate
+          if-no-files-found: error
+          retention-days: 30
 
   # Create a GitHub Release for the tag, with the CHANGELOG section for this
-  # version as the body. An optional AI step polishes a short summary on top;
-  # it is best-effort (continue-on-error) and gated on ANTHROPIC_API_KEY, so the
-  # release always publishes with the raw changelog even if the AI call fails or
-  # no key is configured.
+  # version as the body and the published .crate files attached. An optional AI step
+  # polishes a short summary on top; it is best-effort (continue-on-error) and gated on
+  # ANTHROPIC_API_KEY, so the release always publishes with the raw changelog.
   github_release:
-    needs: publish
+    needs: [prepare, collect_crates]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -145,7 +290,13 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the published .crate files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: crates
+          path: crates
 
       - name: Extract changelog section
         id: changelog
@@ -170,7 +321,7 @@ jobs:
         if: ${{ env.ANTHROPIC_API_KEY != '' }}
         continue-on-error: true
         env:
-          RELEASE_NOTES_MODEL: claude-sonnet-5
+          RELEASE_NOTES_MODEL: claude-sonnet-5-5
         run: |
           set -euo pipefail
           PROMPT=$(printf 'Write GitHub release notes intro for the Rust crate "better-duck" %s. From the changelog below, produce a concise, friendly 2-4 sentence highlights summary to prepend to the notes. Output only the prose, no headings.\n\n%s' \
@@ -205,18 +356,79 @@ jobs:
           case "$GITHUB_REF_NAME" in
             *-alpha.*|*-beta.*|*-rc.*) PRERELEASE="--prerelease" ;;
           esac
-          gh release create "$GITHUB_REF_NAME" \
-            --title "$GITHUB_REF_NAME" \
-            --notes-file final_notes.md \
-            --verify-tag \
-            $PRERELEASE
+          # A re-run after a partial failure must not fail on an existing release.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists; refreshing its assets."
+            gh release upload "$GITHUB_REF_NAME" crates/*.crate --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file final_notes.md \
+              --verify-tag \
+              $PRERELEASE \
+              crates/*.crate
+          fi
 
-  # SLSA provenance
+  # Frontend bindings for the Tauri plugin. Optional: skipped (not failed) when NPM_TOKEN is
+  # not configured, so a missing npm credential never blocks a crates.io release.
+  publish_npm:
+    needs: [prepare, publish]
+    if: ${{ !cancelled() && needs.prepare.outputs.publish == 'true' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # npm provenance
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+    defaults:
+      run:
+        working-directory: crates/better-duck-tauri
+    steps:
+      - name: Checkout code
+        if: ${{ env.NPM_TOKEN != '' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        if: ${{ env.NPM_TOKEN != '' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - name: Publish @better-duck/tauri
+        if: ${{ env.NPM_TOKEN != '' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ env.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$PKG_VERSION" != "$VERSION" ]; then
+            echo "::error::package.json is $PKG_VERSION but the release is $VERSION."
+            exit 1
+          fi
+          # Already published (a resumed release)? Nothing to do.
+          if npm view "@better-duck/tauri@$VERSION" version >/dev/null 2>&1; then
+            echo "@better-duck/tauri@$VERSION is already published; skipping."
+            exit 0
+          fi
+          TAG=latest
+          if [ "$PRERELEASE" = "true" ]; then TAG=next; fi
+          npm ci
+          npm publish --access public --provenance --tag "$TAG"
+
+      - name: Skipped
+        if: ${{ env.NPM_TOKEN == '' }}
+        run: echo "::notice::NPM_TOKEN is not configured; skipping the npm publish."
+
+  # SLSA provenance for every published crate.
   generate_slsa_provenance:
-    needs: [create_crate_artifact, github_release]
+    needs: [collect_crates, github_release]
     uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
     with:
-      base64-subjects: "${{ needs.create_crate_artifact.outputs.base64_subjects }}"
+      base64-subjects: "${{ needs.collect_crates.outputs.base64_subjects }}"
       upload-assets: true
     permissions:
       contents: write

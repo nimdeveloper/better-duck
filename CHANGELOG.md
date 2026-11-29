@@ -37,6 +37,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checked against crates.io's 10 MiB upload limit.
 - `.cargo/audit.toml` records the accepted informational advisories; the yanked `yoke-derive` is
   updated in the lockfile.
+- **Publish workflow reworked.** It now validates the tag against the workspace version and its line
+  branch before any CI, publishes all seven crates (`better-duck-tauri` was missing) with one
+  dependency-ordered `cargo publish`, skips crates already on crates.io so a failed release can be
+  resumed, supports crates.io Trusted Publishing (falling back to `CARGO_REGISTRY_TOKEN`), attaches the
+  published `.crate` files to the GitHub release, computes SLSA provenance over all of them (it
+  covered only `better-duck-core`, from a locally re-packaged copy), optionally publishes
+  `@better-duck/tauri` to npm, and adds a dry-run `workflow_dispatch`. Alpha and rc tags are accepted.
 - `better-duck-sys` ships its own README on crates.io; `better-duck-tauri` no longer packages its
   npm lockfile.
 
