@@ -94,6 +94,13 @@ fn main() {
     let mut build = cc::Build::new();
     build.cpp(true).std("c++17").warnings(false);
 
+    // DuckDB's own release builds define NDEBUG; that turns `D_ASSERT` (which expands to the C
+    // `assert`) into a no-op. Without it, a non-optimised (dev-profile) build keeps the asserts
+    // live, and DuckDB 2.0.1 does not compile that way: `variant_shredding.cpp` calls
+    // `IsVariantStringType` inside a `D_ASSERT` but declares it only under `D_ASSERT_IS_ENABLED`
+    // (a different condition). Internal DuckDB assertions are for DuckDB's developers anyway.
+    build.define("NDEBUG", None);
+
     let target = env::var("TARGET").unwrap_or_default();
     if target.contains("windows") && !target.contains("gnu") {
         // Without this, DuckDB's `DUCKDB_API` macro expands to
