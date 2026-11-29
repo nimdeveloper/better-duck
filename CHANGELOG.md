@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### `better-duck-core`
+
+#### Fixed
+
+- `QueryControl::interrupt` could deliver `duckdb_interrupt` to the *next* query: the generation check
+  and the FFI call were not atomic with respect to a query finishing (visible through the async
+  interrupt-on-drop path). Both are now serialized against `advance_query` by a small gate mutex.
+
+#### Changed
+
+- Added an `#[ignore]`d stress variant of the dropped-query-future test
+  (`dropped_query_future_stress`, 100 drop/recover cycles); CI runs it on Windows with a step timeout.
+
+### Workspace
+
+#### Changed
+
+- Git flow: one long-lived branch per DuckDB line (`v1.5-variegata`, `v2.0-cyanoptera`).
+- Every publishable crate is packaged in CI preflight (`.github/scripts/package-size-check.sh`) and
+  checked against crates.io's 10 MiB upload limit.
+- `.cargo/audit.toml` records the accepted informational advisories; the yanked `yoke-derive` is
+  updated in the lockfile.
+- `better-duck-sys` ships its own README on crates.io; `better-duck-tauri` no longer packages its
+  npm lockfile.
+
 ### `better-duck-sys`
 
 #### Changed

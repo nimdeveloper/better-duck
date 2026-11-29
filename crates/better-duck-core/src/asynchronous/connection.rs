@@ -569,6 +569,37 @@ mod tests {
         }
     }
 
+    /// Stress variant of [`dropped_query_future_leaves_connection_usable`]: repeats the
+    /// drop-under-timeout / follow-up cycle many times with varying timeouts so any race
+    /// between interrupt-on-drop and the next query shows up (or hangs, which the CI step
+    /// timeout turns into a failure). Ignored by default; CI runs it with `--include-ignored`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[ignore = "stress test; run with --include-ignored"]
+    async fn dropped_query_future_stress() {
+        use std::time::Duration;
+
+        let conn = AsyncConnection::open_in_memory().await.unwrap();
+        for i in 0..100u64 {
+            let work = conn.execute_batch(
+                "CREATE OR REPLACE TABLE small AS SELECT range AS a FROM range(5000)",
+            );
+            // 0..2ms in 100us steps: sometimes the future is dropped before the task starts,
+            // sometimes mid-query, sometimes after it finished.
+            let _ = tokio::time::timeout(Duration::from_micros((i % 20) * 100), work).await;
+
+            let followup =
+                tokio::time::timeout(Duration::from_secs(30), conn.execute("SELECT 42 AS v"));
+            let result = followup
+                .await
+                .unwrap_or_else(|_| panic!("connection did not recover on iteration {i}"))
+                .unwrap_or_else(|e| panic!("follow-up failed on iteration {i}: {e}"));
+            match result.rows()[0].get("v").unwrap() {
+                DuckValue::Int(n) => assert_eq!(*n, 42),
+                other => panic!("expected Int(42), got {other:?}"),
+            }
+        }
+    }
+
     /// A control minted before a query can observe its progress while it runs, and
     /// a stale control from a finished query reports nothing.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

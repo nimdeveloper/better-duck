@@ -1,0 +1,22 @@
+# cargo-audit configuration (read by `cargo audit` and the rustsec/audit-check CI action).
+#
+# `cargo audit` finds NO vulnerabilities in this lockfile. The advisories below are
+# informational (unmaintained / unsound) warnings about transitive dependencies we cannot remove
+# today; each entry says why it is accepted and what would retire it. Review this list whenever
+# the audit job reports a new warning — do not add a vulnerability here.
+[advisories]
+ignore = [
+    # chrono is unmaintained. It is better-duck's chrono-feature date/time backend and the
+    # types it exposes (`DateTime<Utc>`, `NaiveDate`, ...) are public API on the 1.5 line.
+    # Moving off it is a breaking change, tracked for the 2.0 line.
+    "RUSTSEC-2026-0543",
+    # chrono-tz is unmaintained; only reachable through the optional arrow/polars/chrono features.
+    "RUSTSEC-2026-0555",
+    # proc-macro-error is unmaintained; pulled in by the Tauri / GTK build tooling, not by any
+    # better-duck crate that ships to users.
+    "RUSTSEC-2024-0370",
+    # glib 0.18 unsoundness in VariantStrIter. Reached only through better-duck-tauri's Linux
+    # webview stack (tauri -> gtk 0.18). better-duck does not call VariantStrIter; it is fixed
+    # in glib >= 0.20 once Tauri moves to gtk-rs 0.20.
+    "RUSTSEC-2024-0429",
+]
