@@ -18,8 +18,8 @@ use std::hash::{Hash, Hasher};
 use std::time::{Duration as StdDuration, SystemTime, UNIX_EPOCH};
 
 /*
-* No-chrono date/time component types
-*/
+ * No-chrono date/time component types
+ */
 
 /// A calendar date without time-zone awareness, for use without the `chrono` feature.
 ///
@@ -87,8 +87,8 @@ pub struct DuckTimeTz {
 }
 
 /*
-* DuckDialect implementations
-*/
+ * DuckDialect implementations
+ */
 
 impl DuckDialect<duckdb_date> for DuckDate {
     fn from_duck(value: duckdb_date) -> Result<Self, DuckDBConversionError> {
