@@ -7,7 +7,7 @@ members = ["crates/better-duck-bundled", "crates/better-duck-bundled-icu", "crat
 exclude = ["examples"]
 
 [workspace.package]
-version       = "0.1.0-beta.8"
+version       = "1.5.0"
 edition       = "2021"
 rust-version  = "1.96"
 authors       = ["Hamid Reza Shakibi <shakibihamidreza@gmail.com>"]
@@ -20,9 +20,9 @@ categories  = ["database", "database-implementations"]
 readme      = "README.md"
 
 [workspace.dependencies]
-better-duck-sys = { path = "crates/better-duck-sys", version = "0.1.0-beta.8" }
-better-duck-bundled     = { path = "crates/better-duck-bundled", version = "0.1.0-beta.8" }
-better-duck-bundled-icu = { path = "crates/better-duck-bundled-icu", version = "0.1.0-beta.8" }
+better-duck-sys = { path = "crates/better-duck-sys", version = "=1.5.0" }
+better-duck-bundled     = { path = "crates/better-duck-bundled", version = "=1.5.0" }
+better-duck-bundled-icu = { path = "crates/better-duck-bundled-icu", version = "=1.5.0" }
 chrono         = { version = "0.4.45", default-features = false }
 log            = "0.4"
 parking_lot    = "0.12"

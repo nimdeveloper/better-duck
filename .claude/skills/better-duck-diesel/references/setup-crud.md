@@ -8,7 +8,7 @@ and `crates/better-duck-diesel/tests/`.
 
 ```toml
 [dependencies]
-better-duck-diesel = "0.1.0-beta.8"   # pin exactly — pre-release
+better-duck-diesel = "1.5"   # pin exactly — pre-release
 diesel = "2.3"
 ```
 

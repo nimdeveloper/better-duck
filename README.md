@@ -43,17 +43,16 @@
 ```toml
 [dependencies]
 # DuckDB client
-better-duck-core = "0.1.0-beta.8"
+better-duck-core = "1.5"
 
 # Optional: Diesel ORM backend
-better-duck-diesel = "0.1.0-beta.8"
+better-duck-diesel = "1.5"
 ```
 
 > [!NOTE]
-> Cargo's default version requirement (e.g. `"0.1"`) excludes pre-releases like `-beta.4`. Pin the
-> exact version as shown, or run `cargo add better-duck-core --version 0.1.0-beta.8`.
 > `better-duck-macros` is pulled in automatically by the `udf` / `derive` feature flags — you don't
-> depend on it directly.
+> depend on it directly. Versions before 1.5.0 were `0.1.0-beta.N` pre-releases; Cargo's default
+> requirement excludes those, so pin them exactly if you still use one.
 
 ### Which version do I need?
 

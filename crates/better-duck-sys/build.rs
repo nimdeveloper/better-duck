@@ -135,7 +135,7 @@ fn main() {
         .unwrap_or_else(|e| panic!("failed to parse {}: {e}", icu_manifest_path.display()));
         assert_eq!(
             icu.duckdb_version, manifest.duckdb_version,
-            "better-duck-bundled ({}) and better-duck-bundled-icu ({}) were vendored from              different DuckDB versions; their crate versions must match better-duck-sys's",
+            "better-duck-bundled ({}) and better-duck-bundled-icu ({}) were vendored from different DuckDB versions; their crate versions must match better-duck-sys's",
             manifest.duckdb_version, icu.duckdb_version,
         );
         build.define("DUCKDB_EXTENSION_ICU_LINKED", None);

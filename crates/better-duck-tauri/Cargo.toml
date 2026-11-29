@@ -10,6 +10,8 @@ homepage.workspace    = true
 description = "Tauri v2 plugin exposing better-duck (embedded DuckDB) to the webview as a local-analytics engine"
 keywords    = ["duckdb", "tauri", "plugin", "analytics", "embedded"]
 categories  = ["database"]
+# The npm lockfile is only for the @better-duck/tauri frontend package, not the crate.
+exclude     = ["package-lock.json"]
 # Required by the tauri-plugin permission tooling: must equal `package.name`.
 links       = "better-duck-tauri"
 
@@ -28,8 +30,8 @@ serde_json  = "1.0"
 schemars    = "0.8"
 thiserror   = "2.0"
 log         = { workspace = true }
-better-duck-core   = { path = "../better-duck-core", version = "0.1.0-beta.8", optional = true }
-better-duck-diesel = { path = "../better-duck-diesel", version = "0.1.0-beta.8", optional = true }
+better-duck-core   = { path = "../better-duck-core", version = "1.5.0", optional = true }
+better-duck-diesel = { path = "../better-duck-diesel", version = "1.5.0", optional = true }
 diesel             = { workspace = true, optional = true }
 diesel_migrations  = { version = "2.3", optional = true }
 r2d2               = { version = "0.8", optional = true }

@@ -9,6 +9,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-11-29
+
+> **Versioning change.** better-duck now mirrors DuckDB's release lines: `1.5.x` bundles DuckDB 1.5
+> (C API v1) and is maintained on the `v1.5-variegata` branch; `2.0.x` will bundle DuckDB 2.0 on
+> `v2.0-cyanoptera`. The patch number is better-duck's own. `0.1.0-beta.7` and `0.1.0-beta.8` were
+> tagged but **never published to crates.io** (the last published version was `0.1.0-beta.6`), so
+> 1.5.0 is the first release since beta.6 and includes everything from beta.7 and beta.8 below.
+> The three source/binding crates `better-duck-sys`, `better-duck-bundled` and
+> `better-duck-bundled-icu` are pinned to each other with exact (`=`) requirements and must be
+> published together.
+
+### `better-duck-core`
+
+#### Fixed
+
+- `QueryControl::interrupt` could deliver `duckdb_interrupt` to the *next* query: the generation check
+  and the FFI call were not atomic with respect to a query finishing (visible through the async
+  interrupt-on-drop path). Both are now serialized against `advance_query` by a small gate mutex.
+
+#### Changed
+
+- Added an `#[ignore]`d stress variant of the dropped-query-future test
+  (`dropped_query_future_stress`, 100 drop/recover cycles); CI runs it on Windows with a step timeout,
+  where the interrupt-on-drop path was seen to hang intermittently.
+
+### Workspace
+
+#### Changed
+
+- Every publishable crate is now packaged in CI preflight (`.github/scripts/package-size-check.sh`)
+  and checked against crates.io's 10 MiB upload limit, so an oversized package fails CI instead of
+  failing at `cargo publish` with a 413.
+- `.cargo/audit.toml` records the accepted informational advisories (unmaintained `chrono`,
+  `chrono-tz`, `proc-macro-error`; unsound `glib` 0.18 via Tauri) with reasons; the audit reports
+  no vulnerabilities. Updated the yanked `yoke-derive` (0.8.3 → 0.8.4) in the lockfile.
+- `better-duck-sys` ships its own README on crates.io; `better-duck-tauri` no longer packages its
+  npm lockfile.
+
 ### `better-duck-sys`
 
 #### Changed
@@ -655,7 +693,8 @@ upgrading.
 
 ---
 
-[Unreleased]: https://github.com/nimdeveloper/better-duck/compare/v0.1.0-beta.8...HEAD
+[Unreleased]: https://github.com/nimdeveloper/better-duck/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/nimdeveloper/better-duck/compare/v0.1.0-beta.6...v1.5.0
 [0.1.0-beta.8]: https://github.com/nimdeveloper/better-duck/compare/v0.1.0-beta.7...v0.1.0-beta.8
 [0.1.0-beta.7]: https://github.com/nimdeveloper/better-duck/compare/v0.1.0-beta.6...v0.1.0-beta.7
 [0.1.0-beta.6]: https://github.com/nimdeveloper/better-duck/compare/v0.1.0-beta.5...v0.1.0-beta.6
