@@ -4,7 +4,7 @@ on:
   workflow_run:
     workflows: ["Rust CI"]
     types: [completed]
-    branches: [main]
+    branches: [v2.0-cyanoptera]
   workflow_dispatch:
 
 permissions:
