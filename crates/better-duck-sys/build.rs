@@ -107,6 +107,11 @@ fn main() {
         // sections than a regular COFF object can describe; MSVC stops with `C1128` unless the
         // big-object format is enabled.
         build.flag("/bigobj");
+        // DuckDB throws and catches C++ exceptions constantly (errors, interrupts). Without
+        // `/EHsc` MSVC does not emit unwind semantics: destructors do not run while an exception
+        // propagates, so locks stay held and state leaks, and a throw can escape into Rust
+        // ("Rust cannot catch foreign exceptions"). `cc` does not add it, CMake does.
+        build.flag("/EHsc");
     }
     if target.contains("windows") && !target.contains("gnu") {
         // Without this, DuckDB's `DUCKDB_API` macro expands to
