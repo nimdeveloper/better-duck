@@ -144,9 +144,17 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         // Invalid name is rejected before any SQL runs (install reject arm).
         assert!(conn.install_extension("bad; name").is_err());
-        // json/parquet are compiled in under the test feature set; run INSTALL/ensure
-        // to exercise the happy paths and the already-loaded fast path. Tolerate
-        // environment differences (offline, static linkage) in the results.
+        // Never reach the network from a unit test: point INSTALL at an empty local repository
+        // so a `json` that is not linked in fails immediately instead of downloading. (On
+        // Windows with DuckDB 2.0.1 a real download attempt never returned and hung CI for
+        // hours.) The results are tolerated: whether `json` is statically linked depends on the
+        // feature set, and either outcome exercises the wrapper paths below.
+        let repository = tempfile::tempdir().unwrap();
+        conn.execute_batch(format!(
+            "SET custom_extension_repository = '{}'",
+            repository.path().display()
+        ))
+        .unwrap();
         let _ = conn.install_extension("json");
         let _ = conn.ensure_extension("json");
         let _ = conn.ensure_extension("json");
