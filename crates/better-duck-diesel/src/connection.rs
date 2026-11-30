@@ -99,6 +99,20 @@ impl SimpleConnection for DuckDbConnection {
         &mut self,
         query: &str,
     ) -> QueryResult<()> {
+        // DuckDB has no savepoints, so Diesel's nested transactions (which are SAVEPOINTs) cannot
+        // work. Sending the statement anyway fails to parse, and since DuckDB 2.0 a parse error
+        // aborts the *enclosing* transaction, poisoning the outer transaction too. Refuse the
+        // statement up front instead: the nested `transaction` call returns this error, its
+        // closure never runs, and the outer transaction stays usable.
+        if is_savepoint_statement(query) {
+            return Err(diesel::result::Error::DatabaseError(
+                diesel::result::DatabaseErrorKind::Unknown,
+                Box::new(
+                    "DuckDB does not support savepoints, so nested transactions are not supported"
+                        .to_string(),
+                ),
+            ));
+        }
         self.instrumentation
             .on_connection_event(InstrumentationEvent::start_query(&StrQueryHelper::new(query)));
         let res: QueryResult<()> =
@@ -109,6 +123,15 @@ impl SimpleConnection for DuckDbConnection {
         ));
         res
     }
+}
+
+/// Whether `sql` is one of the statements Diesel's `AnsiTransactionManager` uses to emulate a
+/// nested transaction (`SAVEPOINT x`, `ROLLBACK TO SAVEPOINT x`, `RELEASE SAVEPOINT x`).
+fn is_savepoint_statement(sql: &str) -> bool {
+    let upper = sql.trim_start().to_ascii_uppercase();
+    upper.starts_with("SAVEPOINT ")
+        || upper.starts_with("ROLLBACK TO SAVEPOINT ")
+        || upper.starts_with("RELEASE SAVEPOINT ")
 }
 
 // Connection

@@ -99,30 +99,34 @@ fn cached_statements_share_the_transaction_that_prepared_them() {
     assert_eq!(count(&mut conn), 1, "rolled-back cached insert must not persist");
 }
 
+/// DuckDB has no savepoints, so a nested `transaction` is refused up front: it returns an error,
+/// its closure never runs, and the outer transaction is left usable and still commits.
 #[test]
-fn nested_inner_rollback_outer_commits() {
+fn nested_transaction_is_refused_and_outer_still_commits() {
     let mut conn = mem_conn();
     conn.transaction(|outer| {
         diesel::insert_into(tx_items::table)
             .values((tx_items::id.eq(1), tx_items::val.eq("outer")))
             .execute(outer)?;
 
-        // Inner savepoint rolled back.
-        let _ = outer.transaction(|inner| -> QueryResult<()> {
+        let mut inner_ran = false;
+        let nested = outer.transaction(|inner| -> QueryResult<()> {
+            inner_ran = true;
             diesel::insert_into(tx_items::table)
                 .values((tx_items::id.eq(2), tx_items::val.eq("inner")))
                 .execute(inner)?;
-            Err(diesel::result::Error::RollbackTransaction)
+            Ok(())
         });
+        assert!(nested.is_err(), "a nested transaction must be refused");
+        assert!(!inner_ran, "the nested closure must not run");
 
-        // Outer must still see its own row.
+        // The outer transaction was not poisoned: it still sees and keeps its own row.
         let n: i64 = tx_items::table.count().first(outer)?;
         assert_eq!(n, 1);
         QueryResult::Ok(())
     })
     .unwrap();
 
-    // After the outer commits, only "outer" survives.
     assert_eq!(count(&mut conn), 1);
     let v: String = tx_items::table.select(tx_items::val).first(&mut conn).unwrap();
     assert_eq!(v, "outer");
