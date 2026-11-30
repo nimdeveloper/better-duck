@@ -102,6 +102,12 @@ fn main() {
     build.define("NDEBUG", None);
 
     let target = env::var("TARGET").unwrap_or_default();
+    if target.contains("msvc") {
+        // DuckDB's unity-build files (notably `ub_src_optimizer.cpp` since 2.0) hold more
+        // sections than a regular COFF object can describe; MSVC stops with `C1128` unless the
+        // big-object format is enabled.
+        build.flag("/bigobj");
+    }
     if target.contains("windows") && !target.contains("gnu") {
         // Without this, DuckDB's `DUCKDB_API` macro expands to
         // `__declspec(dllimport)` on MSVC (its default assumption is a DLL
