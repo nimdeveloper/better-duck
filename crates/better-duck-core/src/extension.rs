@@ -141,22 +141,58 @@ mod tests {
 
     #[test]
     fn install_and_ensure_paths() {
-        let mut conn = Connection::open_in_memory().unwrap();
+        use std::{
+            sync::{
+                atomic::{AtomicUsize, Ordering},
+                mpsc, Arc,
+            },
+            thread,
+            time::Duration,
+        };
+
         // Invalid name is rejected before any SQL runs (install reject arm).
+        let mut conn = Connection::open_in_memory().unwrap();
         assert!(conn.install_extension("bad; name").is_err());
-        // Never reach the network from a unit test: point INSTALL at an empty local repository
-        // so a `json` that is not linked in fails immediately instead of downloading. (On
-        // Windows with DuckDB 2.0.1 a real download attempt never returned and hung CI for
-        // hours.) The results are tolerated: whether `json` is statically linked depends on the
-        // feature set, and either outcome exercises the wrapper paths below.
-        let repository = tempfile::tempdir().unwrap();
-        conn.execute_batch(format!(
-            "SET custom_extension_repository = '{}'",
-            repository.path().display()
-        ))
-        .unwrap();
-        let _ = conn.install_extension("json");
-        let _ = conn.ensure_extension("json");
-        let _ = conn.ensure_extension("json");
+
+        // The remaining steps run on a worker thread with a deadline. On Windows with DuckDB 2.0.1
+        // one of them never returned and stalled CI for hours; a bounded wait turns a hang into a
+        // failure that names the step, instead of an opaque job timeout.
+        let step = Arc::new(AtomicUsize::new(0));
+        let (tx, rx) = mpsc::channel();
+        let worker_step = Arc::clone(&step);
+        thread::spawn(move || {
+            // Never reach the network from a unit test: point INSTALL at an empty local
+            // repository so a `json` that is not linked in fails immediately.
+            let repository = tempfile::tempdir().unwrap();
+            worker_step.store(1, Ordering::SeqCst);
+            conn.execute_batch(format!(
+                "SET custom_extension_repository = '{}'",
+                repository.path().display()
+            ))
+            .unwrap();
+            // Results are tolerated: whether `json` is statically linked depends on the feature
+            // set, and either outcome exercises the wrapper paths.
+            worker_step.store(2, Ordering::SeqCst);
+            let _ = conn.install_extension("json");
+            worker_step.store(3, Ordering::SeqCst);
+            let _ = conn.ensure_extension("json");
+            worker_step.store(4, Ordering::SeqCst);
+            let _ = conn.ensure_extension("json");
+            worker_step.store(5, Ordering::SeqCst);
+            let _ = tx.send(());
+        });
+
+        if rx.recv_timeout(Duration::from_secs(120)).is_err() {
+            let names = [
+                "starting",
+                "SET custom_extension_repository",
+                "install_extension(json)",
+                "first ensure_extension(json)",
+                "second ensure_extension(json)",
+                "finished",
+            ];
+            let n = step.load(Ordering::SeqCst).min(names.len() - 1);
+            panic!("extension test hung for 120s in step {n}: {}", names[n]);
+        }
     }
 }
