@@ -255,11 +255,8 @@ jobs:
           key-suffix: default
       - name: Run package-scoped tests
         run: |
-          # One test thread: libtest then prints each test's name *before* it runs, so a process
-          # abort (e.g. a C++ exception escaping into Rust, which kills the whole binary and hides
-          # the parallel output) leaves the culprit as the last line of the log.
-          cargo test --locked -p better-duck-core --verbose -- --test-threads=1
-          cargo test --locked -p better-duck-core --features udf --verbose -- --test-threads=1
+          cargo test --locked -p better-duck-core --verbose
+          cargo test --locked -p better-duck-core --features udf --verbose
           cargo test --locked -p better-duck-diesel --verbose
       # The interrupt-on-drop path hung intermittently on Windows (about 1 run in 6). Run the
       # single-test stress variant repeatedly, with a hard step timeout so a hang fails the job
