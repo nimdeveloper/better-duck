@@ -245,7 +245,9 @@ mod tests {
             let rows: Vec<_> = result.collect::<Result<_>>().unwrap();
             let got: Vec<i64> = rows
                 .iter()
-                .map(|r| match r.get("range").unwrap() {
+                // By position: DuckDB 2.0 names a replacement scan's column after the table
+                // reference (`3.range`) rather than the function's own column (`range`).
+                .map(|r| match r.get_idx(0).unwrap() {
                     DuckValue::BigInt(n) => *n,
                     other => panic!("expected BigInt, got {other:?}"),
                 })

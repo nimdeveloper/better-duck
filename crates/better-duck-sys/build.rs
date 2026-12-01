@@ -94,7 +94,25 @@ fn main() {
     let mut build = cc::Build::new();
     build.cpp(true).std("c++17").warnings(false);
 
+    // DuckDB's own release builds define NDEBUG; that turns `D_ASSERT` (which expands to the C
+    // `assert`) into a no-op. Without it, a non-optimised (dev-profile) build keeps the asserts
+    // live, and DuckDB 2.0.1 does not compile that way: `variant_shredding.cpp` calls
+    // `IsVariantStringType` inside a `D_ASSERT` but declares it only under `D_ASSERT_IS_ENABLED`
+    // (a different condition). Internal DuckDB assertions are for DuckDB's developers anyway.
+    build.define("NDEBUG", None);
+
     let target = env::var("TARGET").unwrap_or_default();
+    if target.contains("msvc") {
+        // DuckDB's unity-build files (notably `ub_src_optimizer.cpp` since 2.0) hold more
+        // sections than a regular COFF object can describe; MSVC stops with `C1128` unless the
+        // big-object format is enabled.
+        build.flag("/bigobj");
+        // DuckDB throws and catches C++ exceptions constantly (errors, interrupts). Without
+        // `/EHsc` MSVC does not emit unwind semantics: destructors do not run while an exception
+        // propagates, so locks stay held and state leaks, and a throw can escape into Rust
+        // ("Rust cannot catch foreign exceptions"). `cc` does not add it, CMake does.
+        build.flag("/EHsc");
+    }
     if target.contains("windows") && !target.contains("gnu") {
         // Without this, DuckDB's `DUCKDB_API` macro expands to
         // `__declspec(dllimport)` on MSVC (its default assumption is a DLL

@@ -55,6 +55,19 @@ enum Command_ {
         /// table used by the (experimental) `loadable-extension` FFI mode. Needs libclang.
         #[arg(long)]
         loadable_bindings: bool,
+
+        /// Also generate the C API **v2** bindings (`src/bindings_v2.rs`) from DuckDB's
+        /// `duckdb_v2.h` (the `duckdb_v2_*` surface, compiled with the unstable and
+        /// deprecated switches described on [`generate_v2_bindings`]). Needs libclang and a
+        /// DuckDB release that ships `duckdb_v2.h` (2.0 and later).
+        #[arg(long)]
+        v2_bindings: bool,
+
+        /// Vendor `--tag` even though its major.minor differs from this branch's line
+        /// (`.github/duckdb-line.json`). Normally a mistake: the 1.5 line vendors 1.5.x
+        /// and the 2.0 line vendors 2.x.
+        #[arg(long)]
+        ignore_line_check: bool,
     },
     /// Validate the DuckDB C API capability ledger against documentation and
     /// compiled production Rust sources.
@@ -127,9 +140,13 @@ fn is_icu_path(rel: &str) -> bool {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
-        Command_::UpgradeDuckdb { tag, skip_bindings, loadable_bindings } => {
-            upgrade_duckdb(&tag, skip_bindings, loadable_bindings)
-        },
+        Command_::UpgradeDuckdb {
+            tag,
+            skip_bindings,
+            loadable_bindings,
+            v2_bindings,
+            ignore_line_check,
+        } => upgrade_duckdb(&tag, skip_bindings, loadable_bindings, v2_bindings, ignore_line_check),
         Command_::AuditCapabilities { refresh_evidence, refresh_api, api_ref, api_document } => {
             audit_capabilities(
                 &workspace_root()?,
@@ -888,15 +905,96 @@ fn binding_function_symbols(source: &str) -> Result<BTreeSet<String>> {
     Ok(symbols)
 }
 
+/// Path of the per-branch line config (`line`, `pinned`, ...), read by the upstream monitor.
+fn line_config_path(root: &Path) -> PathBuf {
+    root.join(".github").join("duckdb-line.json")
+}
+
+/// Reduces a tag like `v2.0.1` to its `major.minor` line (`"2.0"`).
+fn tag_line(tag: &str) -> Result<String> {
+    let version = tag.strip_prefix('v').unwrap_or(tag);
+    let mut parts = version.split('.');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(major), Some(minor), Some(patch))
+            if [major, minor]
+                .iter()
+                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+                && patch.chars().next().is_some_and(|c| c.is_ascii_digit()) =>
+        {
+            Ok(format!("{major}.{minor}"))
+        },
+        _ => bail!("`{tag}` is not a DuckDB release tag like `v2.0.1`"),
+    }
+}
+
+/// Refuses a tag from another better-duck line: this branch's `.github/duckdb-line.json`
+/// says which DuckDB major.minor it vendors (`v1.5-variegata` -> 1.5, `v2.0-cyanoptera` -> 2.0).
+fn check_tag_matches_line(
+    root: &Path,
+    tag: &str,
+) -> Result<()> {
+    let path = line_config_path(root);
+    let raw = fs::read_to_string(&path).with_context(|| {
+        format!("reading {} (pass --ignore-line-check to skip)", path.display())
+    })?;
+    let config: serde_json::Value =
+        serde_json::from_str(&raw).with_context(|| format!("parsing {}", path.display()))?;
+    let line = config
+        .get("line")
+        .and_then(serde_json::Value::as_str)
+        .with_context(|| format!("{} has no string `line`", path.display()))?;
+    let wanted = tag_line(tag)?;
+    if wanted != line {
+        bail!(
+            "this branch vendors DuckDB {line}.x (see {}), but `{tag}` is on the {wanted} line. \
+             Run the upgrade on the matching branch, or pass --ignore-line-check.",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
+/// Records the vendored DuckDB version in `.github/duckdb-line.json` (`pinned`), which the
+/// upstream monitor compares against newer releases. Edits the one value in place so the
+/// file keeps its hand-written key order.
+fn update_pinned_version(
+    root: &Path,
+    tag: &str,
+) -> Result<()> {
+    let path = line_config_path(root);
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return Ok(());
+    };
+    let version = tag.strip_prefix('v').unwrap_or(tag);
+    let key = "\"pinned\": \"";
+    let Some(start) = raw.find(key).map(|i| i + key.len()) else {
+        return Ok(());
+    };
+    let Some(len) = raw[start..].find('"') else {
+        return Ok(());
+    };
+    let updated = format!("{}{}{}", &raw[..start], version, &raw[start + len..]);
+    if updated != raw {
+        fs::write(&path, updated).with_context(|| format!("writing {}", path.display()))?;
+        println!("==> set `pinned` to {version} in {}", path.display());
+    }
+    Ok(())
+}
+
 fn upgrade_duckdb(
     tag: &str,
     skip_bindings: bool,
     loadable_bindings: bool,
+    v2_bindings: bool,
+    ignore_line_check: bool,
 ) -> Result<()> {
     let root = workspace_root()?;
     let sys_crate = root.join("crates").join("better-duck-sys");
     if !sys_crate.is_dir() {
         bail!("expected {} to exist", sys_crate.display());
+    }
+    if !ignore_line_check {
+        check_tag_matches_line(&root, tag)?;
     }
 
     let work = tempfile_dir("better-duck-xtask-duckdb")?;
@@ -944,6 +1042,16 @@ fn upgrade_duckdb(
             &sys_crate.join("src").join("bindings_loadable.rs"),
         )?;
     }
+
+    if v2_bindings {
+        println!("==> generating C API v2 bindings (src/bindings_v2.rs)");
+        generate_v2_bindings(
+            &work.join("src").join("include").join("duckdb_v2.h"),
+            &sys_crate.join("src").join("bindings_v2.rs"),
+        )?;
+    }
+
+    update_pinned_version(&root, tag)?;
 
     if skip_bindings {
         println!(
@@ -1180,6 +1288,63 @@ fn generate_bindings(
         .generate()
         .map_err(|e| anyhow::anyhow!("bindgen failed: {e}"))?;
     bindings.write_to_file(dest).context("writing generated bindings")?;
+    Ok(())
+}
+
+/// Generates the **C API v2** bindings from DuckDB's `duckdb_v2.h` (2.0 and later).
+///
+/// `duckdb_v2.h` is self-contained (its own `idx_t` and Arrow C Data Interface structs; it does
+/// not include `duckdb.h`) and every function carries the `duckdb_v2_` prefix. Almost all of it
+/// is the *unstable* surface, so it is compiled in with `DUCKDB_V2_API_ALLOW_UNSTABLE=1`: that
+/// surface may change shape between DuckDB patch releases, which is why the vendored DuckDB
+/// version is pinned exactly and re-verified on every bump. The deprecated surface is switched
+/// off (`DUCKDB_V2_API_ALLOW_DEPRECATED=0`) so nothing deprecated can be bound by accident.
+///
+/// A post-generation check fails the run if any function without the `duckdb_v2_` prefix slipped
+/// in, which would mean the v1 surface leaked into the v2 bindings.
+fn generate_v2_bindings(
+    header: &Path,
+    dest: &Path,
+) -> Result<()> {
+    if !header.is_file() {
+        bail!(
+            "expected DuckDB's C API v2 header at {} — v2 ships with DuckDB 2.0 and later",
+            header.display()
+        );
+    }
+    let bindings = bindgen::Builder::default()
+        .generate_comments(true)
+        .raw_line("//! DuckDB C API v2 (`duckdb_v2_*`) — generated by `xtask upgrade-duckdb --v2-bindings`.")
+        .raw_line("#![allow(rustdoc::invalid_html_tags)]")
+        .raw_line("#![allow(rustdoc::broken_intra_doc_links)]")
+        .raw_line("#![allow(rustdoc::invalid_rust_codeblocks)]")
+        .raw_line("#![allow(rustdoc::bare_urls)]")
+        .header(header.to_string_lossy().to_string())
+        .clang_arg("-DDUCKDB_V2_API_ALLOW_UNSTABLE=1")
+        .clang_arg("-DDUCKDB_V2_API_ALLOW_DEPRECATED=0")
+        .allowlist_function("duckdb_v2_.*")
+        .allowlist_type("(?i)_*duckdb_v2.*")
+        .allowlist_type("Arrow.*")
+        .allowlist_type("idx_t")
+        .allowlist_var("(?i)duckdb_v2_.*")
+        .generate()
+        .map_err(|e| anyhow::anyhow!("bindgen (C API v2) failed: {e}"))?;
+    bindings.write_to_file(dest).context("writing C API v2 bindings")?;
+
+    let generated = fs::read_to_string(dest).context("re-reading the generated v2 bindings")?;
+    let leaked: Vec<String> = binding_function_symbols(&generated)?
+        .into_iter()
+        .filter(|name| !name.starts_with("duckdb_v2_"))
+        .collect();
+    if !leaked.is_empty() {
+        bail!(
+            "the v2 bindings contain {} function(s) without the `duckdb_v2_` prefix: {}",
+            leaked.len(),
+            leaked.join(", ")
+        );
+    }
+    let count = binding_function_symbols(&generated)?.len();
+    println!("==> wrote {} ({count} duckdb_v2_* functions)", dest.display());
     Ok(())
 }
 
@@ -1456,12 +1621,16 @@ extensions = ["core_functions", "json", "parquet", "icu"]
 loader = duckdb_checkout / "generated_extension_loader_package_build.cpp"
 loader.unlink(missing_ok=True)
 
-sources = {normalize(s) for s in source_list}
+# DuckDB 2.0's `package_build.py` lists `third_party/jemalloc` (65 C files) unconditionally.
+# We never link DuckDB's jemalloc extension (the host application owns the global allocator,
+# and `cc` compiles with a C++ driver here, which rejects jemalloc's C), and 1.5.x did not
+# list it, so leave it out.
+sources = {normalize(s) for s in source_list if "third_party/jemalloc" not in s}
 # `include_list` isn't run through the `folder_name` convention by
 # `build_package` itself (unlike `source_list`) even though the actual
 # header files live under `target_dir` just like the sources — prefix it
 # the same way by hand so `-I` dirs resolve consistently with `sources`.
-includes = {f"duckdb/{i}" for i in include_list}
+includes = {f"duckdb/{i}" for i in include_list if "jemalloc" not in i}
 
 # A single `build_package` call (rather than one call per extension
 # combination) avoids each call clobbering the previous one's copy of the

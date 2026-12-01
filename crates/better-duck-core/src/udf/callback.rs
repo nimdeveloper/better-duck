@@ -30,6 +30,7 @@ use std::{
     io::{self, Write as _},
     mem,
     panic::{catch_unwind, AssertUnwindSafe},
+    sync::Arc,
 };
 
 const NON_STRING_PANIC_PAYLOAD: &str =
@@ -125,6 +126,33 @@ pub(crate) unsafe extern "C" fn drop_boxed<T>(ptr: *mut c_void) {
     // SAFETY: the caller guarantees `ptr` came from `Box::into_raw::<T>` and has
     // not been freed yet.
     drop_or_report(type_name::<T>(), unsafe { Box::from_raw(ptr.cast::<T>()) });
+}
+
+/// Destroy callback for shared data created by `Arc::into_raw::<T>`: releases one owner.
+///
+/// # Safety
+///
+/// `ptr` must come from `Arc::into_raw` for an `Arc<T>` (or from [`clone_arc`]) and this call
+/// must account for exactly one owner.
+pub(crate) unsafe extern "C" fn drop_arc<T>(ptr: *mut c_void) {
+    // SAFETY: the caller guarantees `ptr` came from `Arc::into_raw::<T>` and that this call
+    // releases one of its owners.
+    drop_or_report(type_name::<T>(), unsafe { Arc::from_raw(ptr.cast::<T>()) });
+}
+
+/// Copy callback for shared data created by `Arc::into_raw::<T>`: adds one owner and returns
+/// the same pointer (the data is read-only and shared, so no deep copy is needed).
+///
+/// DuckDB copies a function expression's bind data while planning (e.g. when it duplicates the
+/// expression); a missing copy callback leaves the copy with a null bind-data pointer.
+///
+/// # Safety
+///
+/// `ptr` must come from `Arc::into_raw::<T>` and still have at least one owner.
+pub(crate) unsafe extern "C" fn clone_arc<T>(ptr: *mut c_void) -> *mut c_void {
+    // SAFETY: the caller guarantees `ptr` came from `Arc::into_raw::<T>` and is still owned.
+    unsafe { Arc::increment_strong_count(ptr.cast::<T>()) };
+    ptr
 }
 
 /// Converts a Rust callback error into a C string.

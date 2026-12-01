@@ -364,6 +364,24 @@ impl DuckResult {
         self.statement_type
     }
 
+    /// Reports the prepared statement's own kind for a result of `duckdb_execute_prepared`.
+    ///
+    /// DuckDB 2.0 labels every prepared-statement result `EXECUTE`; the statement that was
+    /// prepared (SELECT, INSERT, ...) is what callers mean by "statement type". Only the generic
+    /// `Execute` label is replaced, and only by a concrete kind.
+    #[must_use]
+    pub(crate) fn with_prepared_statement_type(
+        mut self,
+        prepared: StatementType,
+    ) -> DuckResult {
+        if self.statement_type == StatementType::Execute
+            && !matches!(prepared, StatementType::Execute | StatementType::Invalid)
+        {
+            self.statement_type = prepared;
+        }
+        self
+    }
+
     /// What kind of output this result is (rows, changed-row count, nothing).
     #[must_use]
     #[inline]

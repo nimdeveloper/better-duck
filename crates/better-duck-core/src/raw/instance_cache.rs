@@ -64,6 +64,8 @@ impl InstanceCache {
         let config = config.with("duckdb_api", "rust")?;
         let mut db: duckdb_database = ptr::null_mut();
         let mut c_err: *mut std::os::raw::c_char = ptr::null_mut();
+        #[cfg(not(feature = "loadable-extension"))]
+        crate::ffi::register_static_extensions();
         // SAFETY: `self.ptr` is a valid cache; `c_path` is a valid NUL-terminated
         // string; `db`/`c_err` are valid out-pointers. On error DuckDB allocates
         // `c_err`, which we free with `duckdb_free`.
