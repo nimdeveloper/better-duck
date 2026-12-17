@@ -5,6 +5,9 @@ on:
     branches: [v1.5-variegata, v2.0-cyanoptera]
   workflow_dispatch:
   workflow_call:
+    secrets:
+      CODECOV_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -380,6 +383,64 @@ jobs:
       checks: write
       pull-requests: write
 
+  coverage:
+    name: Coverage
+    needs: linux-tests
+    # Keep coverage on direct pushes to the release lines, but not PRs or release tags.
+    if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: linux-stable-llvm-cov-v1
+          cache-workspace-crates: false
+          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
+      - uses: ./.github/actions/duckdb-cc-cache
+        with:
+          key-suffix: coverage
+      - name: Install cargo-llvm-cov
+        run: |
+          set -euo pipefail
+          VERSION=0.9.1
+          URL="https://github.com/taiki-e/cargo-llvm-cov/releases/download/v${VERSION}/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz"
+          curl -LsSf --retry 3 "$URL" | tar xzf - -C "$HOME/.cargo/bin"
+          cargo llvm-cov --version
+      - name: Generate scoped coverage report
+        run: |
+          cargo llvm-cov --no-report -p better-duck-core --tests \
+            --features "chrono,decimal,async,pool,udf" \
+            --exclude-from-report better-duck-sys \
+            --exclude-from-report xtask
+          cargo llvm-cov --no-report -p better-duck-core --tests \
+            --no-default-features \
+            --exclude-from-report better-duck-sys \
+            --exclude-from-report xtask
+          cargo llvm-cov --no-report -p better-duck-diesel --tests \
+            --all-features \
+            --exclude-from-report better-duck-sys \
+            --exclude-from-report xtask
+          cargo llvm-cov --no-report -p better-duck-macros --lib \
+            --exclude-from-report better-duck-sys \
+            --exclude-from-report xtask
+          cargo llvm-cov report --lcov --output-path lcov.info \
+            --ignore-filename-regex '(^|[\\/])(xtask|crates[\\/]better-duck-sys)([\\/]|$)'
+      - name: Upload to Codecov
+        if: ${{ env.CODECOV_TOKEN != '' }}
+        continue-on-error: true
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: lcov.info
+          fail_ci_if_error: false
+          token: ${{ env.CODECOV_TOKEN }}
+          override_branch: ${{ github.ref_name }}
+
   required-checks:
     name: Required checks
     if: always()
@@ -393,6 +454,7 @@ jobs:
       - android-build
       - msrv
       - audit
+      - coverage
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -407,6 +469,7 @@ jobs:
           ANDROID_RESULT: ${{ needs.android-build.result }}
           MSRV_RESULT: ${{ needs.msrv.result }}
           AUDIT_RESULT: ${{ needs.audit.result }}
+          COVERAGE_RESULT: ${{ needs.coverage.result }}
         run: |
           for result in \
             "$LINT_RESULT" "$LINUX_RESULT" "$DOCS_RESULT" \
@@ -414,3 +477,4 @@ jobs:
             "$ANDROID_RESULT" "$MSRV_RESULT" "$AUDIT_RESULT"; do
             test "$result" = success
           done
+          test "$COVERAGE_RESULT" = success -o "$COVERAGE_RESULT" = skipped
