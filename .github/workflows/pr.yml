@@ -1,0 +1,20 @@
+name: Pull Request CI
+
+# GitHub only discovers workflow files directly under `.github/workflows`.
+# Call the shared CI workflow so PRs run the same checks as branch builds.
+on:
+  pull_request:
+    branches: [v1.5-variegata, v2.0-cyanoptera]
+
+# The reusable CI workflow's security audit needs these scopes. Its other jobs
+# retain the narrower permissions declared in ci.yml.
+permissions:
+  contents: read
+  issues: write
+  checks: write
+  pull-requests: write
+
+jobs:
+  ci:
+    name: Full CI suite
+    uses: ./.github/workflows/ci.yml

@@ -3,16 +3,11 @@ name: Rust CI
 on:
   push:
     branches: [v1.5-variegata, v2.0-cyanoptera]
-  pull_request:
-    branches: [v1.5-variegata, v2.0-cyanoptera]
   workflow_dispatch:
   workflow_call:
     secrets:
       CODECOV_TOKEN:
         required: false
-  schedule:
-    # The schedule runs the audit only; build jobs are gated by preflight.
-    - cron: "0 6 * * 1"
 
 permissions:
   contents: read
@@ -33,7 +28,6 @@ env:
 jobs:
   preflight:
     name: Preflight
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -64,7 +58,6 @@ jobs:
   warmup:
     name: Warm DuckDB cache (${{ matrix.cache }})
     needs: preflight
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -110,7 +103,7 @@ jobs:
           shared-key: linux-stable-deps-v1
           cache-workspace-crates: false
           cache-on-failure: false
-          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
+          save-if: ${{ github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera' }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
           # Clippy builds with json+parquet, so it shares the `ext` C config.
@@ -249,7 +242,7 @@ jobs:
         with:
           shared-key: windows-stable-tests-v1
           cache-workspace-crates: false
-          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
+          save-if: ${{ github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera' }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
           key-suffix: default
@@ -277,7 +270,7 @@ jobs:
         with:
           shared-key: macos-stable-ios-v1
           cache-workspace-crates: false
-          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
+          save-if: ${{ github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera' }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
           key-suffix: default
@@ -306,7 +299,7 @@ jobs:
         with:
           shared-key: android-stable-v1
           cache-workspace-crates: false
-          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
+          save-if: ${{ github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera' }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
           # Default C config, but a distinct target so the aarch64-linux-android `.a`
@@ -336,7 +329,7 @@ jobs:
         with:
           shared-key: linux-msrv-1.96-v1
           cache-workspace-crates: false
-          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
+          save-if: ${{ github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera' }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
           key-suffix: default
@@ -367,7 +360,7 @@ jobs:
         with:
           shared-key: linux-plugin-v1
           cache-workspace-crates: false
-          save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
+          save-if: ${{ github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera' }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
           key-suffix: default
@@ -383,26 +376,17 @@ jobs:
 
   audit:
     name: Security audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    continue-on-error: ${{ github.event_name == 'schedule' }}
+    uses: ./.github/workflows/security-audit.yml
     permissions:
       contents: read
       issues: write
       checks: write
       pull-requests: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
 
   coverage:
     name: Coverage
     needs: linux-tests
-    # Coverage runs ONLY on direct pushes to the long-lived branches — never on pull
-    # requests, and never on tag/release runs (the publish workflow `workflow_call`s
-    # this file on a tag push, where `github.ref` is `refs/tags/…`, so it's excluded).
+    # Keep coverage on direct pushes to the release lines, but not PRs or release tags.
     if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -420,12 +404,8 @@ jobs:
           save-if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/v1.5-variegata' || github.ref == 'refs/heads/v2.0-cyanoptera') }}
       - uses: ./.github/actions/duckdb-cc-cache
         with:
-          # Its own config: llvm-cov instruments the build (distinct rustflags →
-          # distinct fingerprint), so it can't share the normal `default` `.a`.
           key-suffix: coverage
       - name: Install cargo-llvm-cov
-        # Fetch the prebuilt binary instead of `cargo install` (which compiles it
-        # from source — several minutes) to keep the coverage job lean.
         run: |
           set -euo pipefail
           VERSION=0.9.1
@@ -459,12 +439,11 @@ jobs:
           files: lcov.info
           fail_ci_if_error: false
           token: ${{ env.CODECOV_TOKEN }}
-          # The job only runs on line-branch pushes, so this is always the branch name.
           override_branch: ${{ github.ref_name }}
 
   required-checks:
     name: Required checks
-    if: ${{ always() && github.event_name != 'schedule' }}
+    if: always()
     needs:
       - lint
       - linux-tests
@@ -498,6 +477,4 @@ jobs:
             "$ANDROID_RESULT" "$MSRV_RESULT" "$AUDIT_RESULT"; do
             test "$result" = success
           done
-          # Coverage runs only on line-branch pushes (never on PRs or tag releases),
-          # so it is allowed to be skipped — but must not have failed when it did run.
           test "$COVERAGE_RESULT" = success -o "$COVERAGE_RESULT" = skipped

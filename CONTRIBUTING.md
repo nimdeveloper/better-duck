@@ -179,7 +179,9 @@ git push origin fix/uuid-edge-case
 # open a PR targeting v1.5-variegata, then cherry-pick it to v2.0-cyanoptera
 ```
 
-CI runs on every push to the two line branches and on every PR targeting them.
+CI runs on every push to the two line branches and on every PR targeting them. The PR workflow
+reuses the same suite defined in `.github/workflows/ci.yml`; coverage reporting runs only on
+direct pushes to the line branches.
 
 ### Releasing
 

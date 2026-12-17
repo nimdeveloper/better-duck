@@ -30,7 +30,7 @@ on:
 # job alone is not honored for these (validation fails with e.g. "requesting
 # 'actions: read', but is only allowed 'actions: none'"). So the ceiling here is
 # the union of everything any called workflow needs:
-#   * ci.yml's `audit` job  -> checks / issues / pull-requests: write
+#   * ci.yml's security-audit workflow -> checks / issues / pull-requests: write
 #   * SLSA generic generator -> actions: read, id-token: write, contents: write
 # The actual compute jobs below narrow themselves back down to least privilege
 # with their own `permissions:` blocks.
