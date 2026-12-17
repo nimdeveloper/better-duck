@@ -94,13 +94,6 @@ cargo test -p better-duck-diesel
 cargo test -p better-duck-diesel --features chrono
 cargo test -p better-duck-macros --lib
 
-# Generate merged coverage for testable crates only; doctests are not invoked.
-cargo llvm-cov --no-report -p better-duck-core --tests --features "chrono,decimal,async,pool,udf" --exclude-from-report better-duck-sys --exclude-from-report xtask
-cargo llvm-cov --no-report -p better-duck-core --tests --no-default-features --exclude-from-report better-duck-sys --exclude-from-report xtask
-cargo llvm-cov --no-report -p better-duck-diesel --tests --all-features --exclude-from-report better-duck-sys --exclude-from-report xtask
-cargo llvm-cov --no-report -p better-duck-macros --lib --exclude-from-report better-duck-sys --exclude-from-report xtask
-cargo llvm-cov report --lcov --output-path lcov.info --ignore-filename-regex '(^|[\\/])(xtask|crates[\\/]better-duck-sys)([\\/]|$)'
-
 # Build docs (doc warnings are errors in CI)
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --features "chrono,decimal"
 ```
@@ -179,7 +172,8 @@ git push origin fix/uuid-edge-case
 # open a PR targeting v1.5-variegata, then cherry-pick it to v2.0-cyanoptera
 ```
 
-CI runs on every push to the two line branches and on every PR targeting them.
+CI runs on every push to the two line branches and on every PR targeting them. The PR workflow
+reuses the same suite defined in `.github/workflows/ci.yml`.
 
 ### Releasing
 
