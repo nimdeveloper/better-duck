@@ -1,7 +1,8 @@
 name: "better-duck CodeQL config"
 
-# Scope analysis to the library workspace. `examples/` holds standalone demo crates
-# that are excluded from the root workspace and are not part of the published surface,
-# so they're excluded from code scanning too.
+# Scope analysis to the library workspace. `examples/` and `bench-comparison/` hold
+# standalone crates that are not part of the published surface, so they're excluded
+# from code scanning too.
 paths-ignore:
   - "examples"
+  - "bench-comparison/**"

@@ -396,6 +396,8 @@ jobs:
       - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          # Scan only the root workspace lockfile; benchmark workspaces have their own lockfiles.
+          working-directory: .
 
   coverage:
     name: Coverage
