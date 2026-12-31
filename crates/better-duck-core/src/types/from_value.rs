@@ -2,7 +2,7 @@
 //! native Rust type.
 //!
 //! [`FromDuckValue`] is the read-direction counterpart to
-//! [`AppendAble`]: it turns a borrowed
+//! [`AppendAble`](crate::types::appendable::AppendAble): it turns a borrowed
 //! [`DuckValue`](crate::types::value::DuckValue) (as produced by
 //! [`DuckRow`](crate::raw::row::DuckRow) or
 //! [`ResultSet`](crate::result_set::ResultSet)) into a concrete Rust value,

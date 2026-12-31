@@ -14,7 +14,6 @@ authors       = ["Hamid Reza Shakibi <shakibihamidreza@gmail.com>"]
 license     = "MIT OR Apache-2.0"
 description = "Rust DuckDB client with Diesel ORM support"
 repository  = "https://github.com/nimdeveloper/better-duck"
-homepage    = "https://github.com/nimdeveloper/better-duck"
 keywords    = ["duckdb", "database", "diesel", "analytics", "embedded"]
 categories  = ["database", "database-implementations"]
 readme      = "README.md"
