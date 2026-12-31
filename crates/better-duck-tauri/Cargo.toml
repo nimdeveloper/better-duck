@@ -6,7 +6,6 @@ rust-version.workspace = true
 authors.workspace     = true
 license.workspace     = true
 repository.workspace  = true
-homepage.workspace    = true
 description = "Tauri v2 plugin exposing better-duck (embedded DuckDB) to the webview as a local-analytics engine"
 keywords    = ["duckdb", "tauri", "plugin", "analytics", "embedded"]
 categories  = ["database"]
