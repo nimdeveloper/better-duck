@@ -5,7 +5,7 @@ Two kinds of function can be registered on a [`Connection`](crate::connection::C
 - **Table functions** produce rows and columns, for use in a `FROM` clause:
   `SELECT * FROM my_func(1, 2)`.
 
-The [`duckdb_scalar`] and [`duckdb_table_function`] attribute macros turn
+The [`crate::duckdb_scalar`] and [`crate::duckdb_table_function`] attribute macros turn
 an ordinary Rust function into either kind without requiring any `unsafe` code
 or manual vector handling. Parameter and return types are inferred from the
 Rust signature via [`crate::types::DuckLogicalType`] —
