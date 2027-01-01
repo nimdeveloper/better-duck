@@ -1,9 +1,9 @@
-//! Fallible conversion from a [`DuckValue`](crate::types::value::DuckValue) into a
+//! Fallible conversion from a [`DuckValue`] into a
 //! native Rust type.
 //!
 //! [`FromDuckValue`] is the read-direction counterpart to
 //! [`crate::types::appendable::AppendAble`]: it turns a borrowed
-//! [`DuckValue`](crate::types::value::DuckValue) (as produced by
+//! [`DuckValue`] (as produced by
 //! [`DuckRow`](crate::raw::row::DuckRow) or
 //! [`ResultSet`](crate::result_set::ResultSet)) into a concrete Rust value,
 //! returning a [`DuckDBConversionError`] instead

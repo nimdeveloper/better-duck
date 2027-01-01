@@ -1,4 +1,4 @@
-//! Transaction control for [`Connection`](crate::connection::Connection).
+//! Transaction control for [`crate::connection::Connection`].
 //!
 //! DuckDB has no dedicated transaction entry point in its C API, so these helpers
 //! drive transactions with plain SQL (`BEGIN TRANSACTION` / `COMMIT` / `ROLLBACK`)

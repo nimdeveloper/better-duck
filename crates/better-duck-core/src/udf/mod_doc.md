@@ -1,4 +1,4 @@
-Two kinds of function can be registered on a [`Connection`](crate::connection::Connection):
+Two kinds of function can be registered on a [`crate::connection::Connection`]:
 
 - **Scalar functions** compute one value per row, for use in a `SELECT` list
   or `WHERE` clause: `SELECT my_func(x) FROM t`.
