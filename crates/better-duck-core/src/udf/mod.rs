@@ -2,7 +2,7 @@
 //! build on.
 //!
 //! The columnar read/write types — [`DataChunkHandle`], [`VectorRef`],
-//! [`VectorMut`], the [`ScalarArg`]/[`ScalarRet`] marshalling traits, and the
+//! [`VectorMut`], the `ScalarArg`/`ScalarRet` marshalling traits, and the
 //! [`FixedWidth`] marker — are available with either the `udf` or the `columnar`
 //! feature. The user-defined-function registration surface (scalar/table/
 //! aggregate/cast functions and the `#[duckdb_scalar]` family of macros) requires
