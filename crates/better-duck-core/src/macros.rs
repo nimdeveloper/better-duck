@@ -2,7 +2,7 @@
 //!
 //! These are `macro_rules!` (not procedural macros), so they carry no extra
 //! dependency and work against any compatible connection type — notably both the
-//! core [`Connection`](crate::connection::Connection) and the diesel
+//! core [`crate::connection::Connection`] and the diesel
 //! `DuckDbConnection`, which both expose `transaction(|c| -> Result<_>)`.
 
 /// Runs a block inside a database transaction: commits if the block returns
@@ -33,7 +33,7 @@ macro_rules! transaction {
 }
 
 /// Builds a fixed-size array of `&mut dyn AppendAble` for
-/// [`Connection::execute_with`](crate::connection::Connection::execute_with),
+/// [`crate::connection::Connection::execute_with`],
 /// so heterogeneous bind values don't have to be spelled out by hand.
 ///
 /// ```

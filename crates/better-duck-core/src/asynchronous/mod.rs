@@ -1,4 +1,4 @@
-//! Async facade over [`Connection`](crate::connection::Connection), gated by the
+//! Async facade over [`crate::connection::Connection`], gated by the
 //! `async` feature.
 //!
 //! This module is tokio-only: every method dispatches to

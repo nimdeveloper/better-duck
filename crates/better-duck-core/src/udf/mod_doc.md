@@ -1,17 +1,16 @@
-Two kinds of function can be registered on a [`Connection`](crate::connection::Connection):
+Two kinds of function can be registered on a [`crate::connection::Connection`]:
 
 - **Scalar functions** compute one value per row, for use in a `SELECT` list
   or `WHERE` clause: `SELECT my_func(x) FROM t`.
 - **Table functions** produce rows and columns, for use in a `FROM` clause:
   `SELECT * FROM my_func(1, 2)`.
 
-The [`duckdb_scalar`](crate::duckdb_scalar) and
-[`duckdb_table_function`](crate::duckdb_table_function) attribute macros turn
+The [`crate::duckdb_scalar`] and [`crate::duckdb_table_function`] attribute macros turn
 an ordinary Rust function into either kind without requiring any `unsafe` code
 or manual vector handling. Parameter and return types are inferred from the
-Rust signature via [`types::DuckLogicalType`] —
+Rust signature via [`crate::types::DuckLogicalType`] —
 any type that already round-trips through
-[`AppendAble`](crate::types::appendable::AppendAble)
+[`crate::types::appendable::AppendAble`]
 (all the integer widths, floats, `String`/`&str`, `bool`, …) works here too,
 with no extra type table for the macros to maintain.
 
@@ -80,11 +79,11 @@ assert_eq!(result.next().unwrap()?.get("total"), Some(&better_duck_core::types::
 | `name = "sql_name"` | yes | yes | the SQL function name (defaults to the Rust fn's name) |
 | `crate = ::path` | yes | yes | re-export escape hatch for generated code's `::better_duck_core` path |
 | `volatile` | yes | — | disables DuckDB's zero-argument constant-folding |
-| `state(Type, init_expr)` | yes | — | shared `VScalar::State`, readable via [`duck_state!`] |
+| `state(Type, init_expr)` | yes | — | shared `VScalar::State`, readable via [`crate::duck_state!`] |
 | `columns("a", "b")` | — | yes | result column names (defaults: the fn name for one column, `column_0`, `column_1`, … for several) |
 | `named_params("a", "b")` | — | yes | binds the named fn parameters as SQL named (keyword) parameters instead of positional; a non-`Option` field becomes a required named parameter, an `Option<T>` field an optional one |
-| `projection_pushdown` | — | yes | declares that this function honors [`duck_projection!`] to skip work for columns the query doesn't need |
-| `extra_info(Type, init_expr)` | — | yes | shared, registration-time context, readable via [`duck_extra_info!`] |
+| `projection_pushdown` | — | yes | declares that this function honors [`crate::duck_projection!`] to skip work for columns the query doesn't need |
+| `extra_info(Type, init_expr)` | — | yes | shared, registration-time context, readable via [`crate::duck_extra_info!`] |
 
 `special_handling` (whether `NULL` inputs still invoke the function) is
 inferred automatically: present whenever any parameter is `Option<T>`.
