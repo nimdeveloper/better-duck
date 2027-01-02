@@ -717,7 +717,7 @@ impl CapabilityLedger {
 fn production_symbols(root: &Path) -> Result<BTreeMap<String, BTreeSet<String>>> {
     let crates = root.join("crates");
     let mut symbols: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for entry in walkdir::WalkDir::new(&crates) {
+    for entry in walkdir::WalkDir::new(&crates).max_open(10) {
         let entry = entry?;
         let path = entry.path();
         if !entry.file_type().is_file()
@@ -1240,7 +1240,7 @@ fn package_archive(
         Bytes(&'a [u8]),
     }
     let mut entries: Vec<(String, Content)> = Vec::new();
-    for e in walkdir::WalkDir::new(staging).into_iter().filter_map(|e| e.ok()) {
+    for e in walkdir::WalkDir::new(staging).max_open(10).into_iter().filter_map(|e| e.ok()) {
         if !e.file_type().is_file() {
             continue;
         }
