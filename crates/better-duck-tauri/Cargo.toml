@@ -38,7 +38,7 @@ tauri-plugin = { version = "2", features = ["build"] }
 # Derive the capability scope schema (src/scope.rs) at build time. tauri-plugin's
 # global_scope_schema still requires schemars 0.8's RootSchema; keep this separate
 # from the runtime dependency, which uses Schemars 1.x.
-schemars     = "0.8"
+schemars     = "1.2"
 serde        = { workspace = true }
 
 [features]
